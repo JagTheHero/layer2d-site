@@ -6,7 +6,6 @@
   "player.status.loadingFile": "cargando {name}…",
   "player.status.fps": "{fps} fps",
   "player.hint": "Arrastra sobre el avatar para girar e inclinar la cabeza, o arrastra una mano para mover su brazo",
-
   "player.group.model": "Modelo",
   "player.group.view": "Vista",
   "player.group.motion": "Movimiento",
@@ -23,7 +22,6 @@
   "player.group.outfit": "Vestuario",
   "player.group.cloth": "Prendas",
   "player.group.lang": "Idioma",
-
   "player.btn.openL2d": "Abrir .l2d",
   "player.btn.openL2dTitle": "Abrir un avatar .l2d local (guardado localmente en este navegador; Ctrl+O)",
   "player.btn.clearSaved": "Borrar guardado",
@@ -42,7 +40,6 @@
   "player.btn.obsAudioTitle": "Enviar audio de micrófono en vivo por túnel hacia la fuente de navegador de OBS para mantener voz y boca sincronizadas (activa 'Controlar audio vía OBS' y silencia el mic directo de OBS)",
   "player.btn.obsSync": "Sinc.",
   "player.btn.obsSyncTitle": "Retardar el audio en túnel de OBS (0–300 ms) para alinear la anticipación de fonemas y el render WebGL2 con la reproducción de voz",
-
   "player.btn.bust": "Busto",
   "player.btn.fullBody": "Cuerpo completo",
   "player.btn.performance": "Actuación",
@@ -69,7 +66,6 @@
   "player.btn.night": "Noche",
   "player.opt.natural": "Natural",
   "player.opt.own": "Propio",
-
   "player.msg.restored": "{name} restaurado",
   "player.msg.savedAvatar": "avatar guardado",
   "player.msg.loadedSaved": "{name} cargado y guardado localmente",
@@ -95,7 +91,6 @@
   "player.msg.obsStopped": "OBS Link detenido",
   "player.msg.obsAudioOn": "Túnel de Audio OBS ON — activa 'Controlar audio vía OBS'",
   "player.msg.obsAudioOff": "Túnel de Audio OBS OFF (solo DataChannel labial)",
-
   "player.err.noWebgl2": "Este navegador no tiene WebGL 2, necesario para el rig en vivo.",
   "player.err.openBundle": "No se pudo abrir el paquete .l2d: {error}",
   "player.err.loadFallback": "No se pudo cargar el avatar de respaldo: {error}",
@@ -113,5 +108,6 @@
   "player.err.checksumKeyMismatch": "Desajuste de claves en SHA256SUMS.json del .l2d",
   "player.err.checksumMismatch": "Desajuste de SHA-256 en archivo .l2d: {name}",
   "player.err.missingEntry": "Falta {entry} en el archivo .l2d",
-  "player.err.peerUnavailable": "PeerJS no disponible"
+  "player.err.peerUnavailable": "PeerJS no disponible",
+  "player.msg.mouthMode": "renderizador de boca: {mode}"
 }

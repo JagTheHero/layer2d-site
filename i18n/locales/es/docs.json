@@ -13,10 +13,9 @@
   "docs.toc.obs": "OBS",
   "docs.toc.params": "Parámetros de URL",
   "docs.toc.cli": "CLI",
-
   "docs.agentKit.heading": "Skill de agente y kit de pruebas descargable",
   "docs.agentKit.p1Html": "Los agentes de IA y desarrolladores pueden descargar el kit de pruebas autocontenido (Player WebGL2 sin conexión, validador CLI sin dependencias, generador inicial, corredor de QA visual con Playwright y <code>SKILL.md</code>) para construir y probar avatares <code>.l2d</code> sin Studio ni clonar el repositorio.",
-  "docs.agentKit.p2Html": "<strong>Modelos de frontera recomendados:</strong> El rigging multicapa y la QA visual requieren razonamiento espacial de alta precisión. Recomendamos <strong>solo GPT-6.2 Sol / Astra, Claude Opus 5.5 / Fable 5.2 o Gemini 4 Neon</strong> — los modelos más pequeños o antiguos por lo general no darán la talla.",
+  "docs.agentKit.p2Html": "<strong>Modelos de frontera recomendados:</strong> El rigging multicapa y la QA visual requieren razonamiento espacial de alta precisión. Recomendamos <strong>solo GPT-6.2 Sol / Astra, Claude Opus 5.6 / Fable 5.2 o Gemini 4 Neon</strong> — los modelos más pequeños o antiguos por lo general no darán la talla.",
   "docs.agentKit.p3Html": "<strong>Generación de arte de personaje por capas:</strong> Usa <strong>Codex</strong> (generación de imágenes integrada), <strong>Grok</strong> (Grok Imagine), o define <code>export OPENAI_API_KEY=\"sk-...\"</code> y llama a <code>gpt-image-2.6</code> vía OpenAI <code>/v1/images/edits</code> con <code>background=\"transparent\"</code> y <code>size=\"3840x2160\"</code> para obtener hojas limpias de partes en PNG 4K transparentes.",
   "docs.agentKit.btnForAi": "Para Agentes de IA (/for-ai)",
   "docs.agentKit.btnDownloadKit": "Descargar Kit de Pruebas (.zip)",
@@ -29,7 +28,6 @@
   "docs.agentKit.c4": "3. Auditar enmascaramiento parcial, hombros descubiertos, cuello-cabeza, relleno de arcos en zapatos y alineación de extremidades (+ prompt de corrección listo para copiar)",
   "docs.agentKit.c5": "4. Ejecutar QA visual WebGL2 sin conexión en Playwright (alfa OBS + barridos de giro amplios/centrales + cabeceo + expresiones)",
   "docs.agentKit.p5Html": "Instala el skill directamente en el espacio de trabajo del agente en <code>.agents/skills/layer2d-avatar-builder/SKILL.md</code> usando <code>curl -fsSL https://layer2d.com/skills/layer2d-avatar-builder/SKILL.md</code>.",
-
   "docs.build.heading": "Crear un .l2d desde cero (sin necesidad de Studio)",
   "docs.build.p1Html": "Un archivo <code>.l2d</code> es un ZIP normal que contiene <code>layer2d.json</code>, <code>pack.json</code>, texturas RGBA en <code>tex/</code> y <code>SHA256SUMS.json</code>. Puedes construir uno directamente con Python o JavaScript y soltarlo en el <a href=\"player/?model=test-signal.l2d\">Player</a> o en <a href=\"studio/\">Studio</a>.",
   "docs.build.p2Html": "Versión Markdown sin formato para agentes de IA: <a href=\"agent-guide.md\"><code>layer2d.com/agent-guide.md</code></a>.",
@@ -47,7 +45,6 @@
   "docs.build.pyC4": "# 4) Ensamblar pack.json, layer2d.json, SHA256SUMS.json determinista y escribir el ZIP",
   "docs.build.pyC5": "# Script ejecutable completo (con motion, skirt, expr, chains): https://layer2d.com/agent-guide.md",
   "docs.build.p4Html": "Obtén el script completo de 140 líneas listo para copiar y pegar (incluyendo <code>motion</code>, <code>skirt</code>, <code>expr</code>, <code>chains</code> y empaquetado ZIP) en <a href=\"agent-guide.md\"><code>agent-guide.md</code></a>.",
-
   "docs.schema.heading": "Esquema de pack.json",
   "docs.schema.p1Html": "Toda la geometría usa píxeles canónicos <code>canvas: [W, H]</code> (origen arriba a la izquierda, <code>+X</code> derecha, <code>+Y</code> abajo). <code>samples[k].layers[i]</code> está indexado en paralelo con <code>layers[i]</code>.",
   "docs.schema.thKey": "Clave",
@@ -64,7 +61,6 @@
   "docs.schema.rowTailHtml": "Cola rígida opcional fijada a la pelvis: <code>{id, pivot: [x,y], amp, freq, happyFaces}</code>.",
   "docs.schema.rowOutfitsHtml": "Selectores nombrados: <code>{label, default, hide: [ids], off: [dx,dy], secs}</code>.",
   "docs.schema.rowExprHtml": "<code>pieces</code> (superposiciones estáticas o flipbook <code>atlas: {cols, rows, fps, intro, loop, pad}</code>), <code>faces</code> (<code>hide</code>, <code>add</code>, <code>move</code>, <code>eyes</code>, <code>look</code>), <code>holds</code> (<code>hide</code>, <code>add</code>, <code>still</code>, <code>face</code>), <code>blink</code> (<code>{hide, add, drop, squash}</code>) y <code>vowels: {A, I, U, E, O}</code>.",
-
   "docs.agentGuide.heading": "Guía de autoría para agentes y lecciones aprendidas",
   "docs.agentGuide.intro": "Reglas prácticas de ingeniería destiladas al construir rigs de producción multicapa. Síguelas al generar o hacer rigging de avatares de forma autónoma:",
   "docs.agentGuide.li1Html": "<strong>Nunca hagas fundido cruzado con el cabello (<code>op = 1.0</code> siempre).</strong> Desvanecer la transparencia del cabello en los giros crea fantasmas translúcidos. Separa el cabello en capas físicas sólidas de profundidad — trasero (<code>H01</code>), relleno de coronilla detrás de las orejas (<code>H02c</code>), profundidad media (<code>H02/H02s</code>), bajo-flequillo (<code>H03u</code>), mechones laterales (<code>H04s/H04</code>) y flequillo frontal (<code>H03C/R/L</code>) — con paralaje con signo.",
@@ -76,11 +72,10 @@
   "docs.agentGuide.li7Html": "<strong>Poses de brazo fijo (holds) y expresiones.</strong> Coloca las sombras de desánimo/ánimo de la frente bien arriba de la línea de las cejas. En <code>holds</code>, oculta todas las capas reemplazadas de brazo/manga en reposo y bloquea su resorte con <code>still: [\"armR\"]</code>. Fuerza <code>eyes = 1.0</code> al capturar mosaicos de QA de expresiones para que los parpadeos aleatorios nunca arruinen una hoja.",
   "docs.agentGuide.li8Html": "<strong>Usa enmascaramiento parcial 3D real en calcetines, puños de manga y bandas tubulares.</strong> Nunca dibujes una elipse hueca sin cortar de borde trasero encima de una extremidad o cuello que entra. Divide los calcetines (<code>S01R/L</code>), puños de manga (<code>J05R/L</code>, <code>C04R/L</code>) y bandas a lo largo de la parábola curva del borde frontal en <code>&lt;ID&gt;_back</code> detrás de la extremidad y <code>&lt;ID&gt;</code> (solo el borde frontal) al frente, e incluye <code>&lt;ID&gt;_back</code> en <code>outfits</code> y <code>body.elbowHalf</code>.",
   "docs.agentGuide.li9Html": "<strong>Sella los hombros descubiertos (chaqueta OFF), suaviza la transición cuello-cabeza y rellena zapatos de empeine abierto de pared a pared.</strong> Mantén las crestas superiores del hombro y axilas 100% opacas (<code>alpha = 255</code>) y tangentes a la pendiente de la clavícula del torso (<code>0 px</code> de muesca en V); recorta cualquier muñón mandibular ensanchado del cuello <code>B01</code> para que entre suavemente en <code>F01</code>; y ensancha suavemente los empeines inferiores del calcetín (<code>map_coordinates</code>) para que la tela sombreada del calcetín rellene los zapatos de empeine abierto (Mary Janes) de pared a pared sin huecos ni contornos internos del calcetín.",
-  "docs.agentGuide.li10Html": "<strong>Mantén la capa facial <code>F01</code> sin tallo ni orejas, añade la pila 3D completa lateral de la cabeza (<code>F02tR/L</code>, <code>F01sR/L</code>, <code>F03tR/L</code> + cabello lateral frondoso <code>H02s/H04s</code>), esculpe ojos y mantén el movimiento corporal sólido (como Test Signal).</strong> Nunca dejes un tallo de cuello colgando debajo del contorno del mentón de <code>F01</code> ni orejas laterales pintadas sobre <code>F01</code>. Construye siempre la pila 3D completa de giro de cabeza mediante <code>rigkit.face3d</code> (<code>face3d.py</code>): sombreado facial direccional recortado de atrás hacia adelante (<code>F02tR/L</code>), planos laterales de mandíbula rectos y estilizados (<code>F01sL/R</code>, <code>jaw_depth_px=14–20</code>, colocados justo después de <code>F02tR/L</code> con sombreado coincidente), capas de nariz 3/4 esculpidas (<code>F03tR/L</code> mientras la frontal <code>F03</code> baja a <code>0</code>) y cortinas laterales frondosas de cabello multi-mechón (<code>H02s/H04s</code> desplegándose hacia atrás tras los mechones que enmarcan las mejillas <code>H04</code>). Mantén iris y pupilas (<code>E02/E03</code>) centrados ligeramente hacia adentro dentro de escleróticas almendradas más amplias (<code>E01</code>) con pestañas inferiores curvas (<code>E06</code>) ceñidas a la forma del ojo. Para un movimiento corporal nítido sin compresión gomosa del torso, omite <code>motion.turnChain</code> y usa el sutil <code>bodyFollowLR: [0.025, 0.025]</code> y <code>limit.bend: 0.25</code> al estilo de Test Signal.",
+  "docs.agentGuide.li10Html": "<strong>Mantén la capa facial <code>F01</code> sin tallo ni orejas, añade la pila 3D completa lateral de la cabeza (<code>F02tR/L</code>, <code>F01sR/L</code>, <code>F03tR/L</code> + cabello lateral frondoso <code>H02s/H04s</code>), esculpe ojos y mantén el movimiento corporal sólido (como Test Signal).</strong> Nunca dejes un tallo de cuello colgando debajo del contorno del mentón de <code>F01</code> ni orejas laterales pintadas sobre <code>F01</code>. Construye siempre la pila 3D completa de giro de cabeza mediante <code>rigkit.face3d</code> (<code>face3d.py</code>): sombreado facial direccional recortado de atrás hacia adelante (<code>F02tR/L</code>), planos laterales de mandíbula rectos y estilizados (<code>F01sL/R</code>, <code>jaw_depth_px=14–20</code>, colocados justo después de <code>F02tR/L</code> con sombreado coincidente), capas de nariz 3/4 esculpidas (<code>F03tR/L</code> mientras la frontal <code>F03</code> baja a <code>0</code>) y cortinas laterales frondosas de cabello multi-mechón (<code>H02s/H04s</code> desplegándose hacia atrás tras los mechones que enmarcan las mejillas <code>H04</code>). Mantén iris y pupilas (<code>E02/E03</code>) centrados ligeramente hacia adentro dentro de escleróticas almendradas más amplias (<code>E01</code>) con pestañas inferiores curvas (<code>E06</code>) ceñidas a la forma del ojo. Para un movimiento corporal nítido, omite <code>motion.turnChain</code> y gira el pecho con la cabeza mediante sus claves yaw (<code>turn3d.py</code>, en el kit). Mientras un modelo no tenga eso, usa <code>bodyFollowLR: [0.025, 0.025]</code> y <code>limit.bend: 0.25</code>.",
   "docs.agentGuide.li11Html": "<strong>Audita el acabado de uniones y autogenera prompts de corrección en cada estado de vestuario.</strong> Ejecuta <code>python3 polish_audit.py avatar.l2d --out polish_out/ --prompt</code> (incluido en el Kit de Pruebas para Agentes, o <code>python3 -m rigkit.polish</code>) tanto con prenda exterior ON como OFF. Puntúa la calidad de las uniones de <code>0–100</code>, renderiza primeros planos ampliados (<code>polish_audit.png</code>) y genera un <code>polish_fix_prompt.txt</code> exacto al píxel para que incluso agentes menos experimentados puedan corregir cada defecto hasta lograr <code>FAIL=0</code> y <code>score &gt;= 92</code>.",
   "docs.agentGuide.li12Html": "<strong>Ejecuta un bucle de QA visual con Playwright antes de publicar.</strong> Renderiza barridos de giro WebGL2 headless en ángulos amplios (<code>-1.0 .. +1.0</code>) y ángulos centrales finos (<code>-0.40 .. +0.40</code>), además de cuadrículas de cabeceo, hojas de expresiones y comprobaciones alfa de esquina superior en <code>?obs=1</code> (<code>alpha === 0</code>), e inspecciona las imágenes renderizadas directamente.",
   "docs.agentGuide.footerHtml": "Especificación independiente completa para agentes y script generador inicial: <a href=\"agent-guide.md\"><code>https://layer2d.com/agent-guide.md</code></a>.",
-
   "docs.userQa.heading": "Lista de QA para el usuario y cómo pedirle a tu IA que corrija defectos",
   "docs.userQa.introHtml": "Incluso con modelos de frontera, tu primera versión suele tener errores sutiles de uniones. Primero ejecuta <code>python3 polish_audit.py avatar.l2d --out polish_out/ --prompt</code> y pega <code>polish_fix_prompt.txt</code> de vuelta a tu IA — luego revisa estos detalles visuales clave en Studio o Player:",
   "docs.userQa.thInspect": "Qué inspeccionar",
@@ -101,10 +96,8 @@
   "docs.userQa.r7c2Html": "<em>\"Redimensiona la gargantilla <code>A03</code> a <code>1.00–1.10×</code> el ancho del cuello, mete los tirantes detrás de la gargantilla, ajusta el cinturón <code>K01</code> al ras sobre <code>K02</code> y resuelve por anclaje todas las uniones de extremidades con margen <code>&lt; 2px</code>.\"</em>",
   "docs.userQa.r8c1Html": "<strong>Saltos del cabello sobre las cejas o deriva de orejas al girar</strong>",
   "docs.userQa.r8c2Html": "<em>\"Ejecuta <code>qa_runner.py</code> e inspecciona <code>qa_turns_center.png</code> y <code>qa_pitch_grid.png</code>. Bloquea el cabello a <code>op=1.0</code>, fija las capas de profundidad a <code>behind=1.0</code> en todos los ángulos yaw, coloca el relleno de coronilla detrás de las orejas de animal y añade un margen <code>&gt;= 320px</code> a los quads.\"</em>",
-
   "docs.studio.heading": "Studio",
   "docs.studio.p1Html": "<a href=\"studio/\">Layer2D Studio</a> funciona 100% del lado del cliente en tu navegador: abre cualquier paquete <code>.l2d</code> o importa un <code>.psd</code> de Photoshop con capas directamente, esculpe cuadrículas de deformación y jaulas lattice en keyforms yaw, edita orden de dibujo, recorte, oclusión <code>behind</code>, cadenas de resorte, pivotes de cola, expresiones, efectos flipbook y animaciones por fotogramas clave, y luego exporta un paquete <code>.l2d</code> verificado con SHA-256 y metadatos opcionales no destructivos <code>studio.json</code>.",
-
   "docs.player.heading": "Player",
   "docs.player.p1Html": "El <a href=\"player/?model=test-signal.l2d\">Layer2D Player</a> se ejecuta íntegramente en el navegador sobre WebGL2. No se sube nada a servidores.",
   "docs.player.li1Html": "Arrastra un archivo <code>.l2d</code> a la página para cargarlo.",
@@ -119,7 +112,6 @@
   "docs.player.kA": "Alternar animación en reposo",
   "docs.player.kB": "Cambiar fondo: claro, oscuro, transparente",
   "docs.player.kNum": "Alternar expresiones rápidas / limpiar expresión",
-
   "docs.obs.heading": "Fuente de navegador en OBS",
   "docs.obs.p1Html": "Añade una fuente de <strong>Navegador</strong> en OBS y apúntala al reproductor con <code>?obs=1</code>. El modo OBS renderiza sobre fondo transparente con alfa premultiplicado (sin necesidad de pantalla verde) y oculta la interfaz.",
   "docs.obs.c1": "Recomendado (sin alojamiento propio, sin banderas de OBS, funciona con archivos .l2d locales privados):",
@@ -130,7 +122,6 @@
   "docs.obs.li2Html": "<strong>Mantén voz y boca sincronizadas al fotograma en OBS:</strong> Con <strong>Audio OBS: ON</strong> (por defecto cuando OBS Link + Mic están activos), el audio de tu micrófono se envía por túnel WebRTC hacia la fuente de navegador de OBS. Activa <strong>Controlar audio vía OBS</strong> en la fuente de navegador y silencia tu entrada directa de micrófono en OBS (para evitar audio duplicado). Dentro de OBS, la detección de fonemas analiza la señal entrante antes de un <code>DelayNode</code> de Web Audio configurable (el control deslizante <strong>Sinc.</strong>, por defecto <code>90ms</code>) para que la voz retardada y la boca del avatar salgan sincronizadas desde exactamente la misma fuente OBS, sin eco local en tus auriculares.",
   "docs.obs.li3Html": "Ajusta el ancho y alto para que coincidan con tu lienzo, por ejemplo <code>1080 × 1920</code>.",
   "docs.obs.li4Html": "¿Prefieres Captura de Ventana? Haz clic en <strong>Fondo: Verde</strong> en el reproductor del navegador para obtener un fondo croma puro <code>#00ff00</code>.",
-
   "docs.params.heading": "Parámetros de URL",
   "docs.params.thParam": "Parámetro",
   "docs.params.thEffect": "Efecto",
@@ -149,7 +140,6 @@
   "docs.params.rFaceHtml": "Inicia con una expresión nombrada, por ejemplo <code>face=Happy</code>.",
   "docs.params.rView": "Selecciona el encuadre inicial de cámara.",
   "docs.params.rLangHtml": "Establece y recuerda el idioma del sitio en cualquier página (<code>en</code>, <code>ja</code>/<code>jp</code>, <code>zh-CN</code>/<code>zh</code>/<code>cn</code>, <code>hi</code>, <code>es</code>, <code>ar</code>, <code>fr</code>).",
-
   "docs.cli.heading": "CLI",
   "docs.cli.p1Html": "El módulo <code>rigkit.format</code> empaqueta, inspecciona, valida y desempaqueta archivos usando la biblioteca estándar de Python.",
   "docs.cli.c1": "empaquetar un directorio del visor (pack.json + tex/)",

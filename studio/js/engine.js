@@ -290,6 +290,8 @@ export class Layer2DEngine {
     }));
 
     this.syncPack();
+    if (this.km && this.km.setPack) this.km.setPack(pack.keyMouth || null, pack.layers.find((L) => L.id === "M01") || null);
+    this._irisRig();
     const initKmMode = (window.Layer2DKeyMouth && window.Layer2DKeyMouth.resolveMode)
       ? window.Layer2DKeyMouth.resolveMode("pack", pack)
       : null;
@@ -964,6 +966,7 @@ export class Layer2DEngine {
         if (m.sway) p = this._rotGLSL(p, P.motion.waist, m.sway);
         p = this._hipsFwd(p, m);
       }
+      if (c.turn) p[0] += c.turn * m.a;
       pts.push(p);
     }
     return pts;
@@ -1182,6 +1185,7 @@ export class Layer2DEngine {
         fwd = (p) => this._hipsFwd(this._rotGLSL(p, P.motion.waist, m.sway || 0), m);
       }
       for (let i = 0; i < A.length; i += 2) T0.set(fwd([A[i], A[i + 1]]), i);
+      if (c.turn) for (let i = 0; i < A.length; i += 2) T0[i] += c.turn * m.a;   // (opt-in: px its layer goes sideways over a full turn)
 
       // Tail uses smooth pelvis pendulum transform in _drawLayer
       if (P.tail && c.name === "wolf_tail") {
@@ -1345,6 +1349,66 @@ export class Layer2DEngine {
     };
   }
 
+  // (export.IRIS, as the player's) the irises' size, sprung, and each iris's circular mesh: its middle and 4 rings
+  // each a spring (the rim a little slower), an oval squash rung by the size's jumps and the eyes' darting.
+  // Per eye (P.expr.eyes[s].iris): false (rigid), or any of IRIS's keys to tune, r its radii (canon px)
+  _irisRig() {
+    const IRIS = { hz: 3.0, damp: 0.35, rimLag: 0.12, sqHz: 5.0, sqDamp: 0.2, sqSize: 0.06, sqGaze: 0.0008, sqMax: 0.07,
+      pupilHz: 4.6, pupilDamp: 0.2, hlHz: 6.2, hlDamp: 0.16 };   // (the pupil, the highlights: their own springs)
+    const P = this.P;
+    this._iris = { rig: {}, st: {}, gz: null };
+    for (const s of ["R", "L"]) {
+      const E = P.expr && P.expr.eyes && P.expr.eyes[s], o = E && E.iris;
+      if (!E || !E.cols || o === false) continue;
+      let L0 = null;
+      for (const L of P.layers) if (L.eye && L.eye.side === s && L.eye.mode === 3 && (!L0 || L.w * L.h > L0.w * L0.h)) L0 = L;
+      const A = L0 ? L0.eye.A : null, r = o && o.r ? o.r : A && [Math.hypot(A[0], A[2]) * L0.w / 2, Math.hypot(A[1], A[3]) * L0.h / 2];
+      if (r && r[0] > 1 && r[1] > 1) this._iris.rig[s] = Object.assign({}, IRIS, o || {}, { r, mesh: new Float32Array(64) });
+    }
+  }
+
+  _irisStep(dt, params) {
+    const I = this._iris, X = this.P.expr || {}, F = (params.face && X.faces && X.faces[params.face]) || {}, T = F.iris || 1;
+    const gz = F.look || [params.gazeX ?? (params.eyeX || 0) * 7, params.gazeY ?? (params.eyeY || 0) * 3], gv = [0, 0];
+    if (!I) return;
+    if (I.gz && dt > 0) { gv[0] = (gz[0] - I.gz[0]) / dt; gv[1] = (gz[1] - I.gz[1]) / dt; }
+    I.gz = [gz[0], gz[1]];
+    for (const [s, R] of Object.entries(I.rig)) {
+      let st = I.st[s];
+      if (!st) st = I.st[s] = { s: [T, T, T, T, T], v: [0, 0, 0, 0, 0], q: [0, 0, 0, 0], e: [T, 0, T, 0], m6: Math.abs(T - 1) > 1e-6 ? 1 : 0 };
+      const n = Math.min(30, Math.ceil(Math.min(dt, 0.125) * 240)), h = n ? Math.min(dt, 0.125) / n : 0;
+      const gs = Math.hypot(gv[0], gv[1]), w2 = 2 * Math.PI * R.sqHz;
+      for (let k = 0; k < n; k++) {
+        for (let i = 0; i < 5; i++) {
+          const w = 2 * Math.PI * R.hz * (1 - R.rimLag * i / 4);
+          st.v[i] += (w * w * (T - st.s[i]) - 2 * R.damp * w * st.v[i]) * h; st.s[i] = Math.min(2, Math.max(0.3, st.s[i] + st.v[i] * h));
+        }
+        const c = gs > 1e-3 ? R.sqGaze * gs : 0, cx = c ? (gv[0] * gv[0] - gv[1] * gv[1]) / (gs * gs) : 0, sx = c ? 2 * gv[0] * gv[1] / (gs * gs) : 0;
+        const qa = Math.max(-R.sqMax, Math.min(R.sqMax, c * cx - R.sqSize * st.v[0])), qb = Math.max(-R.sqMax, Math.min(R.sqMax, c * sx));
+        st.q[1] += (w2 * w2 * (qa - st.q[0]) - 2 * R.sqDamp * w2 * st.q[1]) * h; st.q[0] += st.q[1] * h;
+        st.q[3] += (w2 * w2 * (qb - st.q[2]) - 2 * R.sqDamp * w2 * st.q[3]) * h; st.q[2] += st.q[3] * h;
+        for (const [o, hz, dz] of [[0, R.pupilHz, R.pupilDamp], [2, R.hlHz, R.hlDamp]]) {   // the pupil (e 0, 1), the highlights (2, 3)
+          const we = 2 * Math.PI * hz;
+          st.e[o + 1] += (we * we * (T - st.e[o]) - 2 * dz * we * st.e[o + 1]) * h; st.e[o] = Math.min(2, Math.max(0.3, st.e[o] + st.e[o + 1] * h));
+        }
+      }
+      let still = Math.abs(st.q[0]) + Math.abs(st.q[1]) + Math.abs(st.q[2]) + Math.abs(st.q[3]) < 1e-5;
+      for (let i = 0; i < 5; i++) still = still && Math.abs(st.s[i] - T) < 1e-5 && Math.abs(st.v[i]) < 1e-4;
+      still = still && Math.abs(st.e[0] - T) + Math.abs(st.e[2] - T) < 1e-5 && Math.abs(st.e[1]) + Math.abs(st.e[3]) < 1e-4;
+      if (still) { st.s.fill(T); st.v.fill(0); st.q.fill(0); st.e[0] = st.e[2] = T; st.e[1] = st.e[3] = 0; }
+      for (let j = 0; j < 16; j++) {
+        const a = 2 * Math.PI * j / 16, ov = st.q[0] * Math.cos(2 * a) + st.q[2] * Math.sin(2 * a);
+        for (let i = 1; i <= 4; i++) R.mesh[4 * j + i - 1] = st.s[i] * (1 + ov * i / 4);
+      }
+      R.flat = still;
+      let dev = Math.abs(T - 1);           // (the canon iris: out fast while the size is off rest, back slowly;
+    for (const v of [...st.s, st.e[0], st.e[2]]) dev = Math.max(dev, Math.abs(v - 1));   // not on a glance's wobble)
+    const off = dev > 2e-3, tau = off ? 0.04 : 0.3;
+      st.m6 += ((off ? 1 : 0) - st.m6) * (1 - Math.exp(-Math.min(dt, 0.125) / tau));
+      if (!off && st.m6 < 1e-3) st.m6 = 0;
+    }
+  }
+
   _eyeState(e, gz = [0, 0]) {
     const out = {};
     const ss = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -1353,7 +1417,8 @@ export class Layer2DEngine {
       const E = eyesCfg[s];
       if (!E || !E.cols) return;
       const o = e[j], lid = !!E.shut && o < 1, pin = lid || (!!E.pin && o < 1);
-      const k = (pin ? 1 : clamp(Math.pow(Math.max(o, 0.05), -0.8), 0.7, 1.12)) * e[2 + j];
+      const R = this._iris && this._iris.rig[s], st = this._irisLive && R && this._iris.st[s];   // (export.IRIS: sprung)
+      const ko = pin ? 1 : clamp(Math.pow(Math.max(o, 0.05), -0.8), 0.7, 1.12), k = ko * (st ? st.s[0] : e[2 + j]);
       const f = clamp((E.c[0] - E.x0) / E.dx, 0, E.cols.length - 1.001), i = Math.floor(f);
       const bot = E.cols[i][1] + (E.cols[i + 1][1] - E.cols[i][1]) * (f - i);
       let cached = this._eyeCache.get(E);
@@ -1364,9 +1429,14 @@ export class Layer2DEngine {
         };
         this._eyeCache.set(E, cached);
       }
-      const m = clamp(Math.max((1 - k) / 0.05, Math.hypot(gz[0], gz[1]) / 1.5), 0, 1);
+      let kmin = k;
+      if (st && !R.flat) { R.out ||= new Float32Array(64); for (let i = 0; i < 64; i++) { R.out[i] = ko * R.mesh[i]; kmin = Math.min(kmin, R.out[i]); } }
+      const m = clamp(Math.max((1 - kmin) / 0.05, Math.hypot(gz[0], gz[1]) / 1.5), 0, 1);
       out[s] = {
         o, k, x0: E.x0, dx: E.dx, cols: cached.flat, mix: m * m * (3 - 2 * m),
+        iris: st && !R.flat ? R.out : null, irisR: R ? R.r : null,
+        el: st ? [st.e[0] / st.s[0], st.e[2] / st.s[0]] : null,
+        m6: Math.max(st ? st.m6 * st.m6 * (3 - 2 * st.m6) : Math.abs(e[2 + j] - 1) > 1e-3 ? 1 : 0, ss((1 - ko) / 0.05)),
         shut: cached.flatS, lid: E.shut ? 1 : 0,
         lo: lid ? 1 - ss(o / LID[0]) : 0,
         fade: lid ? 1 - ss(o / LID[1]) : 0,
@@ -1387,6 +1457,8 @@ export class Layer2DEngine {
     if (W < 2 || H < 2) return;
 
     if (dt > 0) this.simT += Math.min(dt, 0.05);
+    this._irisLive = dt > 0;
+    if (dt > 0) this._irisStep(Math.min(dt, 0.05), params);
 
     const [vx0, vy0, vx1, vy1] = viewRect;
     const sc = Math.min(W / Math.max(1, vx1 - vx0), H / Math.max(1, vy1 - vy0));
@@ -1580,6 +1652,7 @@ export class Layer2DEngine {
         faceName: fc.faceName,
         faceMap: kmCfg && kmCfg.faceMap,
         sharp: kmCfg && kmCfg.sharp,
+        exprHold: kmCfg && kmCfg.hold,
         yaw: m.a || 0,
         turnCrush: kmCfg && kmCfg.turnCrush,
         vowel: params.vowel || null,
@@ -1832,6 +1905,11 @@ export class Layer2DEngine {
         gl.uniform3fv(U.uEyeR, ey.cols);
         gl.uniform1f(U.uEyeO, ey.o);
         gl.uniform1f(U.uEyeK, ey.k);
+        gl.uniform1i(U.uIrisOn, ey.iris ? 1 : 0);
+        const hl = (P.highlightIds || []).includes(L.id) || /^E04/.test(L.id);
+        gl.uniform1f(U.uElemK, ey.el && E.mode === 3 ? (/^E03/.test(L.id) ? ey.el[0] : hl ? ey.el[1] : 1) : 1);
+        if (E.mode === 6) gl.uniform1f(U.uOpenMix, ey.m6);
+        if (ey.iris) { gl.uniform4fv(U.uIris, ey.iris); gl.uniform2f(U.uIrisR, ey.irisR[0], ey.irisR[1]); gl.uniform1f(U.uIrisC, ey.k); }
         gl.uniform2fv(U.uEyeS, ey.shut);
         gl.uniform1i(U.uEyeLid, ey.lid);
         gl.uniform1f(U.uEyeLo, ey.lo);
@@ -1848,6 +1926,7 @@ export class Layer2DEngine {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texObj);
       gl.uniform1i(U.uTex, 0);
+      gl.uniform1i(U.uSS, /^M\d/.test(L.id) ? 1 : 0);
       if (L.hole && !piece && this.holes[L.id]) {
         gl.uniform1i(U.uHasHole, 1);
         gl.uniform1f(U.uHoleS, k.hole || 0);

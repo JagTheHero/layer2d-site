@@ -25,6 +25,10 @@ uniform vec2 uChinAt; uniform vec3 uChinWide;          // turn.TurnRig.chin_at()
 uniform vec4 uBodyDepth;                               // its turn above y0, below y1, y0, y1
 uniform vec3 uHookV; uniform mat2 uVisA; uniform vec2 uVisT; uniform vec2 uVisL, uVisV;
 uniform vec4 uVisR[24];                                // an ear's rows (motion.EAR_ROWS): inner edge, outer edge, slide
+uniform int uSS;                                       // the mouth: 2x2 supersampled taps (a drawn line shrunk stays one)
+uniform int uIrisOn; uniform vec2 uIrisR; uniform float uIrisC;   // export.IRIS: the iris's circular mesh (its radii,
+uniform vec4 uIris[16];                                // its middle's scale, each spoke's 4 rings' scales)
+uniform float uElemK;                                  // (export.IRIS) a pupil's or highlight's own bounce, about its middle
 uniform int uEye; uniform mat2 uEyeA; uniform vec2 uEyeT, uEyeX; uniform vec4 uEyeC; uniform float uEyeO, uEyeK, uOpenMix;
 uniform vec3 uEyeR[24];                                // an eye's columns (export.EYE_COLS): sclera top, bottom, lid lift
 uniform vec2 uEyeS[24]; uniform int uEyeLid;           // (opt-in, export "shut") ...and the lid's drop to the closed eye,
@@ -314,6 +318,21 @@ vec3 tint(vec3 c) {
   ab *= min(1.0, 1.2 * (1.0 - L) / max(1.0 - uTintTo.x, 0.05));   // toward white, less colour (in gamut)
   return mix(srgb(vec3(L, ab)), c, smoothstep(uTintC.x, uTintC.y, length(q.yz)));
 }
+// (export.IRIS) the iris's circular mesh: its scale at its middle and on 4 rings (a quarter of its radius apart, the
+// last its rim; held past it) along 16 spokes, between them linear; f the px's spoke (8..24: past 15 the 1st again)
+float irisAt(float rho, float f) {
+  int j0 = int(f) & 15, j1 = (j0 + 1) & 15;
+  vec4 s = mix(uIris[j0], uIris[j1], fract(f));
+  float r = clamp(rho * 4.0, 0.0, 4.0);
+  return r < 1.0 ? mix(uIrisC, s.x, r) : r < 2.0 ? mix(s.x, s.y, r - 1.0) : r < 3.0 ? mix(s.y, s.z, r - 2.0) : mix(s.z, s.w, r - 3.0);
+}
+float irisK(vec2 d) {                                  // the scale that brought the iris's px to d (canon px from the
+  vec2 q = d / uIrisR; float rho = length(q);           // pupil's middle): the mesh's at the radius it came from
+  if (rho < 1e-4) return uIrisC;                         // (fixed point)
+  float f = (atan(q.y, q.x) / 6.2831853 + 1.0) * 16.0, k = uIrisC;
+  for (int i = 0; i < 3; i++) k = irisAt(rho / k, f);
+  return k;
+}
 vec3 tintEye(vec3 c) {                                 // an iris: hue turned and chroma scaled as the base's to the new
   vec3 q = oklab(c);
   float L = q.x < uEyeFrom.x ? q.x * uEyeTo.x / uEyeFrom.x
@@ -490,7 +509,12 @@ void main() {
         p = uElbowFar == 1 ? pitchedFlat(p, uJoint.y, e, uArmP.x + uArmP.y, uElbowAt.y)
                            : pitchedFlat(p, uJoint.y, vec2(0.0), uArmP.x, uJoint.y);
       }
-      if (uElbow != 0.0) {                              // the puppet's elbow, bent after the raise (the raise's ease round
+      if (uElbow != 0.0 && uElbowHalf >= 5) {           // (opt-in) 5 / 6: the halves of a rigid sleeve, each painted with
+        vec2 o = -sign(uElbow) * vec2(-uElbowAx.y, uElbowAx.x);   // a round cap over the elbow (a plate gauntlet):
+        if (uElbowHalf == 6) p = rot(p, uElbowAt - ELBOW_IN * o, uElbow);   // whole, the lower one turned about the
+                                                         // joint, neither cut at the split (cut there, the plates were
+                                                         // sliced along a diagonal; the caps lap, the upper one on top)
+      } else if (uElbow != 0.0) {                       // the puppet's elbow, bent after the raise (the raise's ease round
         vec2 o = -sign(uElbow) * vec2(-uElbowAx.y, uElbowAx.x), c = uElbowAt - ELBOW_IN * o;   // its joint goes by the
         vec2 fs = rot(uElbowFx, vec2(0.0), -uElbow), tip = uElbowAx - fs;   // angle there: a forearm bent back up
         vec2 sn = uElbowAx + fs;                         // toward it was left behind),
@@ -618,7 +642,7 @@ void main() {
         p = q; seam = fore ? 1.0 : 0.0;                 // (ELBOW_IN; ELBOW_TIP past the elbow, each side's)
         if (cutK) seam += 2.0;                          // (and at a rounded cut's edge: drawn as it is past it, the jump
                                                         // in its neighbours' mip level drew a faint dotted line along it)
-      } else if (uElbowHalf >= 3) discard;               // (straight, a forearm piece's copies none: drawn under it as
+      } else if (uElbowHalf == 3 || uElbowHalf == 4) discard;               // (straight, a forearm piece's copies none: drawn under it as
                                                          // well, its outline's soft rim doubled, and thinned at any bend)
       if (uRaise != 0.0 || uRShift != vec2(0.0)) {       // raised: the lift taken off, the point turned back by a that
         vec2 d = p - uJoint, ax = rot(uJoint + uRAxis, uJoint, -uRaise) - uJoint;   // would turn by a
@@ -730,7 +754,7 @@ void main() {
       else if (cp.y < r.y) cp.y = r.y - (r.y - cp.y) * (r.y - r.x) / (r.y - r.x + u); }   // outer corner, squashed
     else if (uEye == 2) cp.y -= (1.0 - uEyeO) * r.z;                    // to the closed eye or stretched to the sclera's
     else if (uEye == 3 || uEye == 6) {                                  // bottom, the corner put (moved whole, it went
-      cp = uEyeC.xy + (cp - uEyeC.zw) / uEyeK;                          // way down closing); the iris, about the
+      cp = uEyeC.xy + (cp - uEyeC.zw) / (uIrisOn == 1 ? irisK(cp - uEyeC.zw) : uEyeK); if (uElemK != 1.0) cp = uEyeT + (cp - uEyeT) / uElemK;                        // way down closing); the iris, about the
       if (uEye == 6 && uEyeO > 1.0 && uRelOn == 0) {                    // pupil's middle, the canon's (6) wider without
         float f2 = clamp((cp.x - uEyeX.x) / uEyeX.y, 0.0, 23.0); int j = min(int(f2), 22);   // the lash's shadow
         float top = mix(uEyeR[j].x, uEyeR[j + 1].x, f2 - float(j));    // painted across its top (left under the lash
@@ -758,7 +782,12 @@ void main() {
   if (tc.x < 0.0 || tc.y < 0.0 || tc.x > 1.0 || tc.y > 1.0) discard;
   vec2 dx = dFdx(tc), dy = dFdy(tc);
   if (fwidth(seam) > 0.0) dx = dy = vec2(0.0);         // (beside a seam, the jump drew a blurred mip level as a line)
-  vec4 c = textureGrad(uTex, uAtlas.xy + tc * uAtlas.zw, dx * uAtlas.zw, dy * uAtlas.zw);
+  vec4 c;
+  if (uSS == 1) {                                       // (the mouth's layers) four taps inside the px, each over a
+    vec2 gx = dx * uAtlas.zw, gy = dy * uAtlas.zw, b = uAtlas.xy + tc * uAtlas.zw, hx = 0.5 * gx, hy = 0.5 * gy;   // quarter of it
+    c = 0.25 * (textureGrad(uTex, b + 0.25 * (gx + gy), hx, hy) + textureGrad(uTex, b + 0.25 * (gx - gy), hx, hy)
+              + textureGrad(uTex, b - 0.25 * (gx - gy), hx, hy) + textureGrad(uTex, b - 0.25 * (gx + gy), hx, hy));
+  } else c = textureGrad(uTex, uAtlas.xy + tc * uAtlas.zw, dx * uAtlas.zw, dy * uAtlas.zw);
   if (uTint == 1 && c.a > 0.0) c.rgb = tint(c.rgb / c.a) * c.a;
   else if (uTint == 2 && c.a > 0.0) c.rgb = tintEye(c.rgb / c.a) * c.a;
   if (elbowEdge < elbowW + 1.8 && uElbowLine.r >= 0.0)
@@ -796,6 +825,7 @@ void main() {
       if (uSkyK2.w > 0.5) c = vec4(A, 1.0) * c.a;     // (SKY.debug: the light alone)
     } else c = vec4(col * a, a);
   }
+  if (uEye == 6 && uRelOn == 0) c *= 1.0 - uOpenMix;   // (export.IRIS) the canon's iris, cut by its lids, gives way to the whole one
   if (uEye == 1 && uRelOn == 0) c = mix(c, texture(uOpenTex, tc), uOpenMix);   // its iris shrunk: the sclera repainted under it (eyesclera.py)
   c *= uOp * vis * lidA * elbowFade;
   if (uRelOn == 1) c *= clamp((uReveal * 1.08 - tc.y) / 0.08, 0.0, 1.0);    // a piece drawn in from its top

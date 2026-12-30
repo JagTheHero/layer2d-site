@@ -150,6 +150,7 @@ button[aria-pressed="true"] { background: var(--accent); border-color: var(--acc
 
 <script src="mouth_keyshape.js"></script>
 <script src="mesh3d.js"></script>
+<script src="cloth2d.js"></script>
 <script>
 "use strict";
 function tr(key, vars = null, fallback = undefined) {
@@ -272,8 +273,10 @@ let sheers = {}, chainTex, chainRows, CH = [], fBase = 1;   // (opt-in: meshpack
 const fUploadBuf = new Float32Array(16 * 16 * 4);
 let ARM = null;                  // (opt-in: the pack's "arm3d") the drawn arms, viewer/arm3d.js
 let KM = null;                   // (opt-in: Keshin2D contour-warped key-shape mouth renderer)
+let GARM = null;                 // (opt-in: pack.garments) clothes as sewn cloth panels (cloth2d.js)
 let M3D = null;                  // (opt-in: L.mesh3d) real-time rigid 3D accessory mesh renderer
 let kmLastT = 0;
+let kmOpening = null;            // the key mouth's drawn opening (0-1) the last frame it drew; null when it doesn't
 const chainIds = new Int32Array(8);
 const visRows = new Float32Array(4 * 24);
 
@@ -289,7 +292,7 @@ void main() {
 // fit's placement, warp grid and the earrings' swing), as the Python renderer does it.
 const FS = `#version 300 es
 precision highp float;
-in vec2 vC; out vec4 oCol;
+uniform vec4 uView; out vec4 oCol;
 uniform sampler2D uTex, uHole, uClip, uWipeTex, uOpenTex, uBehindA, uBehindB; uniform highp sampler2D uSkirt;
 uniform float uBehind, uClipMix;                         // an earring on the far side: cut where her face and neck cover it; clip/reverse-mask blend
 uniform vec2 uBehindShift;                             // (her left lock: where they cover it this far out, screen px)
@@ -303,15 +306,20 @@ uniform vec2 uChinAt; uniform vec3 uChinWide;          // turn.TurnRig.chin_at()
 uniform vec4 uBodyDepth;                               // its turn above y0, below y1, y0, y1
 uniform vec3 uHookV; uniform mat2 uVisA; uniform vec2 uVisT; uniform vec2 uVisL, uVisV;
 uniform vec4 uVisR[24];                                // an ear's rows (motion.EAR_ROWS): inner edge, outer edge, slide
+uniform int uSS;                                       // the mouth: 2x2 supersampled taps (a drawn line shrunk stays one)
+uniform int uIrisOn; uniform vec2 uIrisR; uniform float uIrisC;   // export.IRIS: the iris's circular mesh (its radii,
+uniform vec4 uIris[16];                                // its middle's scale, each spoke's 4 rings' scales)
+uniform float uElemK;                                  // (export.IRIS) a pupil's or highlight's own bounce, about its middle
 uniform int uEye; uniform mat2 uEyeA; uniform vec2 uEyeT, uEyeX; uniform vec4 uEyeC; uniform float uEyeO, uEyeK, uOpenMix;
 uniform vec3 uEyeR[24];                                // an eye's columns (export.EYE_COLS): sclera top, bottom, lid lift
 uniform vec2 uEyeS[24]; uniform int uEyeLid;           // (opt-in, export "shut") ...and the lid's drop to the closed eye,
 uniform float uEyeLo;                                  // its line; how far up to it the lower lid has come (LID)
 uniform float uLean, uBounce, uSway, uBreath, uBody, uRoll, uArm, uFootY, uLegTop;
 uniform vec2 uWaist, uShoulder, uPivot;
-uniform vec4 uHairV; uniform highp sampler2D uLocks; uniform int uLockN; uniform float uLockSigma; uniform vec2 uSkirtDZ; uniform vec2 uSkirtY; uniform float uSkirtY0;
+uniform vec4 uHairV; uniform highp sampler2D uLocks; uniform int uLockN; uniform float uLockSigma; uniform vec2 uSkirtDZ; uniform vec2 uSkirtY; uniform float uSkirtY0; uniform vec3 uSkirtWave;
 uniform vec2 uC, uEU, uEV, uTwist; uniform float uR, uChin, uNeck, uJawNear, uBodyC, uBodyR, uEarSoft;
 uniform vec2 uCanvas;
+uniform int uShoulderPin;
 uniform vec2 uAxis; uniform vec4 uSeam; uniform float uSew, uShoulderDX, uStretch;
 uniform vec2 uBreast, uBreastR; uniform vec4 uBreastC; // motion.BREASTS: their push (px), its falloff, both centres
 uniform vec2 uPatchA, uPatchB, uPatchC, uPatchAt; uniform float uPatchF;   // breasts.rigid: a piece on them carried whole
@@ -322,6 +330,7 @@ uniform vec4 uAtlas;                                   // the part of its textur
 uniform float uRaise, uLegA, uSkirtYW; uniform vec2 uJoint, uHip, uFlare;   // the full body's moves: RAISE, legs, FLARE
 uniform vec2 uRAxis, uRShift;                          // the arm's axis as drawn (a raised sleeve's: turned up as far),
                                                        // the shoulder's lift with the raise (less a raised sleeve's own)
+uniform float uRFull;                                  // (opt-in, motion.raiseFull) this layer turns with all of the raise
 uniform vec2 uCuff;                                    // under raised sleeves: the upper arm cut short of x out, by y
 uniform vec4 uRise[2]; uniform vec2 uRiseDir[2];      // raised, her shoulders rise up each seam (R, L): from its top (x, y),
                                                        // this far up, running out this far in (export: "rise"); its way up
@@ -329,6 +338,22 @@ const float RISE_FADE = 120.0;                         // ...and down from the s
 const float RISE_OUT = 120.0;                          // (a raised sleeve's: and out from it over this far)
 uniform float uRiseBy, uRWin;                          // a raised sleeve's own: its shoulder's rise to the shirt's; RAISE's
                                                        // ease round the joint ends at this angle (its seam's top)
+uniform vec4 uCapeJ[2], uCapeA[2]; uniform float uCapePit[2];   // (opt-in, motion.capeLift) each arm (R, L) as RAISE turns
+                                                       // it: its joint (x, y), its raise, its ease's end (as uRWin); its axis
+                                                       // as drawn (x, y), its shoulder's lift (x, y); its armpit, px across
+                                                       // it toward her middle
+uniform vec4 uCapeL[2];                                // shoulder xy, Lift button, full outward swing (inverse angles)
+uniform float uCapeSwing;                              // share of the outward arm motion this cape follows, normally zero
+uniform int uClothOn; uniform highp sampler2D uClothTex;   // (opt-in, motion.cloth) where each point of the cape came from,
+uniform vec4 uClothB;                                  // rasterised from its moved mesh: the texture's corner (canon px), its
+                                                       // texels a px
+uniform int uCapeOn; uniform vec4 uCapeW;              // (this layer rides them, 1 R, 2 L, 3 both: all of the turn within near
+                                                       // px of the joint, eased to min of it by far px; none from fade px
+                                                       // past the armpit)
+uniform vec3 uCapeYaw;                                 // single-arm drape, inner and outer radii and shoulder travel
+uniform float uCapeHang;                               // (and past near px, this share of it hangs from the arm there instead:
+                                                       // carried up and out with that point, its shape kept: a long cape's
+                                                       // hem rises and widens with the arm, owner 2026-12-10, not left down)
 uniform float uElbow; uniform vec2 uElbowAt, uElbowAx; // the puppet's elbow: its bend, the elbow and down the upper arm,
 uniform int uElbowFar;                                 // raised as the arm is (motion.ELBOW); the layer lies below it
 uniform int uElbowHalf;                                // (opt-in, motion.elbowHalf) a sleeve cut in two at the elbow, bent:
@@ -346,6 +371,13 @@ uniform float uElbowLet;                               // (opt-in, elbowRound.le
 uniform vec3 uElbowCU, uElbowCF;                       // (opt-in, elbowRound's 5th-8th lines) the pieces' own edges inside
                                                        // the bend, as drawn and raised (n, d; n 0: none): upper arm, forearm
 uniform vec3 uElbowKU, uElbowKF;                       // (opt-in, elbowRound.over) the same of the garment worn over it
+uniform int uGird; uniform vec4 uGirdJ[2], uGirdC[2], uGirdA[2], uGirdE, uGirdR;   // (opt-in, motion.shoulderLift) the shoulders
+                                                       // this layer follows (1 R, 2 L): the ball as lifted, the collarbone's
+                                                       // turn and the arm's beyond it; her collarbone's inner end, the rows
+                                                       // its lift runs out over; the arm's axis, a px's share of the way out
+                                                       // to the ball, the ball's row; radians round the ball the arm's turn runs out
+                                                       // over (outside, inside); px from it, shares of the way out
+uniform vec2 uElbowSoft; uniform int uElbowPart;        // (opt-in, motion.softElbow) px the pivot lies inside; its fan's half
 uniform float uWrist; uniform vec2 uWristAt, uWristAx;  // motion.wrist: the hand's bend (as rot), its wrist, down the forearm
 uniform vec2 uLegP, uShin;                             // a step: the thigh's and the shin's pitch toward the camera
                                                        // (radians); the knee and ankle (motion.SHIN)
@@ -364,10 +396,15 @@ uniform float uDrop;                                   // the walk's: her hips (
 const float ELBOW_IN = 20.0, ELBOW_TIP = 100.0, ELBOW_ROUND = 30.0, ELBOW_LAP = 60.0;   // (LAP: elbowHalf, the inner overlap)
 const float ELBOW_FADE = 0.2;                          // (elbowHalf, elbowRound: the bend, radians, what they cut off
                                                        // fades out over, their lines in)
+const float ELBOW_CUT_FADE = 0.05;                     // (elbowHalf 1: what the split cuts off an upper arm's piece; over
+                                                       // ELBOW_FADE it hung on half see-through at the small bends the
+                                                       // live loop idles at, a ghost of the sleeve: Peko's, Nao's)
 const float ELBOW_FAR = 80.0;                          // (elbowRound: a forearm's edge, past this far or its round's join,
                                                        // let out)
 const vec2 WRIST_BEND = vec2(18.0, 22.0);              // px above and below the wrist the hand's bend comes in over
-uniform vec2 uWristBend;                                // (opt-in) a hand piece's own (its "bendZone"; 0: WRIST_BEND)
+uniform vec4 uForearmAx; uniform vec3 uForearm;         // elbow, wrist axis, roll, radius, depth pass
+uniform vec4 uPalmBox; uniform vec3 uPalmGrid;           // local crop in px, columns, rows and fractional frame
+uniform vec2 uWristBend;                                // (opt-in) piece or global wrist bendZone; 0 uses WRIST_BEND
 uniform int uTint; uniform vec3 uTintFrom, uTintTo;   // export.TINT: her hair re-tinted from its base to another (OKLab)
 uniform vec2 uTintC;                                   // (chroma from which a texel is dye or sheen, not hair: kept)
 uniform vec3 uEyeFrom, uEyeTo;                         // export.EYE_TINT: her irises from their base to another (OKLab)
@@ -592,6 +629,21 @@ vec3 tint(vec3 c) {
   ab *= min(1.0, 1.2 * (1.0 - L) / max(1.0 - uTintTo.x, 0.05));   // toward white, less colour (in gamut)
   return mix(srgb(vec3(L, ab)), c, smoothstep(uTintC.x, uTintC.y, length(q.yz)));
 }
+// (export.IRIS) the iris's circular mesh: its scale at its middle and on 4 rings (a quarter of its radius apart, the
+// last its rim; held past it) along 16 spokes, between them linear; f the px's spoke (8..24: past 15 the 1st again)
+float irisAt(float rho, float f) {
+  int j0 = int(f) & 15, j1 = (j0 + 1) & 15;
+  vec4 s = mix(uIris[j0], uIris[j1], fract(f));
+  float r = clamp(rho * 4.0, 0.0, 4.0);
+  return r < 1.0 ? mix(uIrisC, s.x, r) : r < 2.0 ? mix(s.x, s.y, r - 1.0) : r < 3.0 ? mix(s.y, s.z, r - 2.0) : mix(s.z, s.w, r - 3.0);
+}
+float irisK(vec2 d) {                                  // the scale that brought the iris's px to d (canon px from the
+  vec2 q = d / uIrisR; float rho = length(q);           // pupil's middle): the mesh's at the radius it came from
+  if (rho < 1e-4) return uIrisC;                         // (fixed point)
+  float f = (atan(q.y, q.x) / 6.2831853 + 1.0) * 16.0, k = uIrisC;
+  for (int i = 0; i < 3; i++) k = irisAt(rho / k, f);
+  return k;
+}
 vec3 tintEye(vec3 c) {                                 // an iris: hue turned and chroma scaled as the base's to the new
   vec3 q = oklab(c);
   float L = q.x < uEyeFrom.x ? q.x * uEyeTo.x / uEyeFrom.x
@@ -612,11 +664,24 @@ float elbowMeet(vec3 U, vec3 F, vec2 p, vec2 c, vec2 fs, out bool narrow) {
   narrow = g2 < g1;
   return (V.x * (p - c).y - V.y * (p - c).x) * sign(V.x * fs.y - V.y * fs.x) / max(length(V), 1e-6);
 }
-float sewK(vec2 p) {                                   // motion.sewn: 0 along the seam, 1 from SEW px down the arm
+// Work in the swinging sleeve's frame. An infinite extension of the shoulder
+// seam across the chest could sample a crossing hand twice during torso turns.
+float sewK(vec2 p) {
+  bool forearm = uElbowHalf == 0 ? uElbowFar == 1 : (uElbowHalf != 1 && uElbowHalf != 5);
+  if (forearm) return 1.0;                             // includes rolled cuffs centered above the elbow
   vec2 d = p - uShoulder;
   float s = dot(d, uAxis), t = d.x * uAxis.y - d.y * uAxis.x;
-  float k = clamp((s - uSeam.y - (uSeam.w - uSeam.y) * max((t - uSeam.x) / (uSeam.z - uSeam.x), 0.0)) / uSew, 0.0, 1.0);
-  return k * k * (3.0 - 2.0 * k);
+  float along = uSeam.z == uSeam.x ? 0.0 : clamp((t - uSeam.x) / (uSeam.z - uSeam.x), 0.0, 1.0);
+  float k = clamp((s - uSeam.y - (uSeam.w - uSeam.y) * along) / uSew, 0.0, 1.0);
+  // Release the diagonal across the whole upper arm before it can pinch the armpit.
+  float release = smoothstep(min(uSeam.y, uSeam.w), max(uSeam.y, uSeam.w) + uSew, s);
+  k = mix(k * k * (3.0 - 2.0 * k), 1.0, release);
+  if (uStretch > 0.0) k *= smoothstep(0.0, uStretch, (uSeam.z - t) * sign(uSeam.z - uSeam.x));
+  // Use the raised upper arm as the ruler. Its elbow can be level with the
+  // shoulder or above it, even with no bend, and must follow the forearm.
+  float lengthToElbow = max(dot(uElbowAt - uJoint, uElbowAx), 1.0);
+  float reach = dot(p - uJoint, uElbowAx) / lengthToElbow;
+  return mix(k, 1.0, smoothstep(0.35, 0.66, reach));
 }
 
 // Raised (RAISE), the arm turns about its joint as a ball joint does: all of it below, none of the shoulder's top above,
@@ -625,9 +690,10 @@ float sewK(vec2 p) {                                   // motion.sewn: 0 along t
 // instead of folding flat, and opens from the shirt's side at the armpit. A sleeve drawn raised has its seam's top far
 // less round from its arm than one hanging: the ease ends there (uRWin), or turned back down the T-pose's swung its
 // armhole off her shoulder, a gap of 40 px (the top of the sleeve not connecting)
-float raiseK(vec2 d, vec2 axis) {
-  return 1.0 - smoothstep(0.3, uRWin, acos(clamp(dot(d, axis) / max(length(d), 1e-3), -1.0, 1.0)));
-}
+const float RAISE_START = 0.3;
+float raiseK(vec2 d, vec2 axis) {                      // (a piece far inward of the arm, an armband's end at the armpit,
+  return max(uRFull, 1.0 - smoothstep(RAISE_START, uRWin, acos(clamp(dot(d, axis) / max(length(d), 1e-3), -1.0, 1.0))));
+}                                                      // lagged and hung off the arm raised: motion.raiseFull turns it whole)
 vec2 riseBack(vec2 p, int i, float by, float out_) {   // (her shoulder's rise, export "rise", taken off: kind 1's, a sleeve's)
   float d = (p.x - uRise[i].x) * (i == 0 ? 1.0 : -1.0);
   return p - uRiseDir[i] * by * clamp(1.0 - d / uRise[i].w, 0.0, 1.0) * (1.0 - smoothstep(0.0, out_, -d))
@@ -638,7 +704,81 @@ float raiseGap(vec2 p, float a) {                      // > 0 while the point tu
   float k = raiseK(d, uRAxis);
   return (uRaise * k - a) * sign(uRaise);
 }
+// (opt-in, motion.capeLift) a cape or capelet over the shoulders rides the raised arm instead of the arm coming out
+// through it (owner, 2026-12-10, of Vermilia's): each point turned about the arm's joint by the share of its raise the
+// sleeve takes there (raiseK's ease round the joint), less down a long cape (near..far, to min: the turn keeps the radius,
+// so that share is the point's own) and none past the armpit toward her middle (her front stays on her chest). The share
+// grows away from her middle, the way the arm turns, and dies toward her shoulder's top as the sleeve's does: nothing
+// folds over, so the turn taken off is the one point that turns there
+float capeK(vec2 s, int i, vec2 ax) {
+  vec2 d = s - uCapeJ[i].xy;
+  float k = 1.0 - smoothstep(RAISE_START, uCapeJ[i].w, acos(clamp(dot(d, ax) / max(length(d), 1e-3), -1.0, 1.0)));
+  float t = (d.x * ax.y - d.y * ax.x) * (i == 0 ? 1.0 : -1.0);   // across the arm, toward her middle
+  return k * (1.0 - smoothstep(uCapePit[i], uCapePit[i] + uCapeW.w, t));
+}
+float capeLat(vec2 s, int i) {                         // none from fade px past the armpit toward her middle
+  vec2 d = s - uCapeJ[i].xy, ax = uCapeA[i].xy;
+  float t = (d.x * ax.y - d.y * ax.x) * (i == 0 ? 1.0 : -1.0);
+  return 1.0 - smoothstep(uCapePit[i], uCapePit[i] + uCapeW.w, t);
+}
+vec2 capeTurnBack(vec2 p, int i, float R) {            // the turn (and shrug) about the joint taken off, its share by radius
+  vec2 J = uCapeJ[i].xy, ax = uCapeA[i].xy;
+  float sr = mix(1.0, uCapeW.z, smoothstep(uCapeW.x, uCapeW.y, length(p - J))), Rs = R * sr;
+  p -= uCapeA[i].zw * sr * capeK(p, i, rot(J + ax, J, -Rs) - J);   // (the shoulder's lift with it, as the sleeve's)
+  float lo = 0.0, hi = Rs;
+  for (int it = 0; it < 14; it++) { float a = 0.5 * (lo + hi); if ((Rs * capeK(rot(p, J, a), i, ax) - a) * sign(Rs) > 0.0) lo = a; else hi = a; }
+  return rot(p, J, 0.5 * (lo + hi));
+}
+vec2 capeBack(vec2 p, int i) {                         // (taken off: the point it was drawn at)
+  float turn = mix(uCapeL[i].z, uCapeL[i].w, uCapeSwing);
+  if (uCapeJ[i].z == 0.0 && uCapeA[i].zw == vec2(0.0) && turn == 0.0) return p;
+  vec2 J = uCapeJ[i].xy, ax = uCapeA[i].xy;
+  float R = uCapeJ[i].z;
+  if (turn != 0.0) {
+    float sr = mix(1.0, uCapeW.z, smoothstep(uCapeW.x, uCapeW.y, length(p - J)));
+    // The sleeve pushes from underneath on its raised axis. An inward swing leaves the cloth slack.
+    vec2 swingAxis = uCapeSwing > 0.0 ? rot(ax, vec2(0.0), -R * sr) : ax;
+    p = mix(p, rot(p, uCapeL[i].xy, turn), sr * capeK(p, i, swingAxis));
+  }
+  if (uCapeHang <= 0.0 || R == 0.0) return capeTurnBack(p, i, R);
+  vec2 E = J + uCapeW.x * ax, DE = rot(E, J, -R) - E;   // (the arm near px down, raised: what hangs from it is carried so)
+  vec2 s = capeTurnBack(p, i, R);
+  for (int it = 0; it < 4; it++)                       // (the carry is the point's own, as drawn: a few rounds settle it)
+    s = capeTurnBack(p - uCapeHang * smoothstep(uCapeW.x, uCapeW.y, length(s - J)) * capeLat(s, i) * DE, i, R);
+  return s;
+}
 
+// (opt-in, motion.shoulderLift) the shoulder lifts with the arm, and skin, blouse, jacket and sleeve bend with it as one:
+// her collarbone turns up about its inner end and takes the ball of the shoulder with it, then the arm turns the rest
+// about the ball, all of it down the arm, none by the neck. Each turn keeps a point's distance, so taking it off is one
+// search along a circle; the arm's runs out over most of the way round the ball, so the shoulder's top never folds over
+float girdTurn(vec2 d, int i) {                        // a point's share of the arm's turn, d from the lifted ball
+  vec2 x = uGirdA[i].xy; float a = atan(x.x * d.y - x.y * d.x, dot(x, d)) * (i == 0 ? 1.0 : -1.0);   // (outward +)
+  if (a < -1.95) a += 6.2831853;
+  float t = clamp(a < 0.0 ? (-a - uGirdE.z) / (uGirdE.w - uGirdE.z) : (a - uGirdE.x) / (uGirdE.y - uGirdE.x), 0.0, 1.0);
+  float u = t * t * (3.0 - 2.0 * t);
+  return (1.0 - (a < 0.0 ? u : 0.5 * (t + u))) * (1.0 - smoothstep(uGirdR.x, uGirdR.y, length(d)));
+}
+float girdLift(vec2 q, int i) {                        // and of the collarbone's, as drawn
+  float v = smoothstep(uGirdR.z, uGirdR.w, (q.x - uGirdC[i].x) * uGirdA[i].z);
+  return uKind == 1 ? v * (1.0 - smoothstep(uGirdC[i].z, uGirdC[i].w, q.y)) : max(v, smoothstep(0.0, 260.0, q.y - uGirdA[i].w));   // (an arm: all
+}                                                      // of it below the ball, however close to her side it hangs)
+vec2 girdBack(vec2 p, int i) {                         // both taken off: the point it was drawn at
+  vec4 J = uGirdJ[i]; vec2 C = uGirdC[i].xy;
+  if (J.w != 0.0) {
+    float lo = 0.0, hi = J.w;
+    for (int it = 0; it < 14; it++) { float a = 0.5 * (lo + hi);
+      if ((J.w * girdTurn(rot(p, J.xy, a) - J.xy, i) - a) * sign(J.w) > 0.0) lo = a; else hi = a; }
+    p = rot(p, J.xy, 0.5 * (lo + hi));
+  }
+  if (J.z != 0.0) {
+    float lo = 0.0, hi = J.z;
+    for (int it = 0; it < 12; it++) { float a = 0.5 * (lo + hi);
+      if ((J.z * girdLift(rot(p, C, a), i) - a) * sign(J.z) > 0.0) lo = a; else hi = a; }
+    p = rot(p, C, 0.5 * (lo + hi));
+  }
+  return p;
+}
 float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {      // signed distance to a triangle (< 0 inside; Inigo Quilez's)
   vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2, v0 = p - p0, v1 = p - p1, v2 = p - p2;
   vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0), q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
@@ -654,6 +794,7 @@ float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {      // signed distance to a tr
 // turn with the sleeves on them); the feet's toes moved toward the turn below the ankles (y, px a px)
 #define MAX_TURN 8
 uniform int uTurnN; uniform vec2 uTurnJ[MAX_TURN], uFootTurn; uniform float uTurnR;
+uniform float uHeadDX;                                 // rigid travel of the neck outside the authored yaw range
 uniform float uHeadRide;                               // (opt-in, turnChain.head) the canon row the head rides the chain at
 float chainTurn(float y) {
   float a = uTurnJ[0].y;
@@ -691,9 +832,16 @@ vec2 legPitch(vec2 p) {                                // the thigh about the hi
   if (Y <= pitchedY(uHip.y, A)) return pitched(p, uHip.y, K, uLegP.y, uShin.x, uCam.x);
   return pitched(p, uHip.y, A, 0.0, uShin.y, uCam.x);
 }
-vec2 skirtPitch(vec2 p) {                              // over each thigh, the skirt pitched about its top by that thigh
-  float w = 1.0 - smoothstep(uBodyC - 90.0, uBodyC + 90.0, p.x);                   // (her right side, from her middle)
-  return pitched(p, uSkirtY.x, vec2(0.0), mix(uSkirtP.y, uSkirtP.x, w), uSkirtY.x, uCam.x);
+vec2 skirtPitch(vec2 p) {
+  // Keep the waistband seated, carry the fabric over the thigh and let
+  // the hem hang from the knee instead of projecting it through the foot.
+  float hip = uCam.y, thigh = uShin.x - hip;
+  if (p.y <= hip || thigh <= 0.0) return p;
+  float span = max(90.0, 0.25 * thigh);
+  float th = mix(uSkirtP.x, uSkirtP.y, smoothstep(uBodyC - span, uBodyC + span, p.x));
+  vec2 knee = thigh * vec2(cos(th), sin(th));
+  if (p.y - hip <= pitchedY(hip, knee)) return pitched(p, hip, vec2(0.0), th, hip, uCam.x);
+  return pitched(p, hip, knee, 0.0, uShin.x, uCam.x);
 }
 
 float elbowEdge = 1e9;                                 // how far in from the elbow's cut a point is (px)
@@ -701,8 +849,57 @@ float elbowW = 1.2;                                    // its line's width there
 float elbowFade = 1.0;                                 // (elbowHalf) a piece's part past the split, as drawn, fading out
 float elbowInk = 1.0;                                  // (elbowRound) and that line, fading in
 float seam = 0.0;                                      // which side of a jump in the drawing a point is (the elbow's)
+// (opt-in, motion.cloth) the cape as cloth: where its moved mesh put this point, the point it was drawn at, read between
+// the texels' centres (each a straight map inside its triangles); off the mesh, nothing
+const float CLOTH_JUMP = 48.0;                         // (canon px apart, neighbouring texels: a fold's two sheets)
+const float CLOTH_LOD = 2.0;                           // (the coarsest a cloth layer reads its paint, as its own level x)
+vec2 clothBack(vec2 p) {
+  ivec2 n = textureSize(uClothTex, 0) - 1;
+  vec2 u = (p - uClothB.xy) * uClothB.z - 0.5, f = fract(u); ivec2 i = ivec2(floor(u));
+  vec4 a = texelFetch(uClothTex, clamp(i, ivec2(0), n), 0), b = texelFetch(uClothTex, clamp(i + ivec2(1, 0), ivec2(0), n), 0);
+  vec4 c = texelFetch(uClothTex, clamp(i + ivec2(0, 1), ivec2(0), n), 0), d = texelFetch(uClothTex, clamp(i + ivec2(1, 1), ivec2(0), n), 0);
+  vec4 w = vec4((1.0 - f.x) * (1.0 - f.y) * a.w, f.x * (1.0 - f.y) * b.w, (1.0 - f.x) * f.y * c.w, f.x * f.y * d.w);
+  float s = w.x + w.y + w.z + w.w;                     // (at the mesh's rim, its covered texels only: past the paint there)
+  if (s < 1e-4) return vec2(-1e5);
+  vec2 lo = min(min(a.w > 0.0 ? a.xy : vec2(1e9), b.w > 0.0 ? b.xy : vec2(1e9)), min(c.w > 0.0 ? c.xy : vec2(1e9), d.w > 0.0 ? d.xy : vec2(1e9)));
+  vec2 hi = max(max(a.w > 0.0 ? a.xy : vec2(-1e9), b.w > 0.0 ? b.xy : vec2(-1e9)), max(c.w > 0.0 ? c.xy : vec2(-1e9), d.w > 0.0 ? d.xy : vec2(-1e9)));
+  if (max(hi.x - lo.x, hi.y - lo.y) > CLOTH_JUMP) {     // where it folds over itself: the nearest texel's (blended, a third
+    vec4 m = w.x >= max(w.y, max(w.z, w.w)) ? a : w.y >= max(w.z, w.w) ? b : w.z >= w.w ? c : d;   // point between the two
+    seam = 2.0 + fract(m.x * 0.0137 + m.y * 0.0071);   // sheets showed), mip 0 by it (the jump drew a blurred line)
+    return m.xy;
+  }
+  return (w.x * a.xy + w.y * b.xy + w.z * c.xy + w.w * d.xy) / s;
+}
+// (opt-in, motion.softElbow) the elbow, the same for upper arm, forearm and the sleeve over them. Outside the bend they are
+// one fan round its pivot, uElbowSoft.y either way, and come round. Inside, each keeps its shape and they lap, so a layer
+// is drawn twice: its forearm's half (2), then its upper arm's (1) over it, whose edge runs out as the crease of the elbow
+bool elbowSkip = false;
+vec2 elbowBack(vec2 p) {
+  float s = sign(uElbow), b = abs(uElbow), lo = 0.0, hi = b, turn = 6.2831853;
+  vec2 c = uElbowAt + uElbowSoft.x * s * vec2(-uElbowAx.y, uElbowAx.x), F = uElbowFx, d = p - c;
+  float all = mod(s * atan(F.y * uElbowAx.x - F.x * uElbowAx.y, -dot(F, uElbowAx)), turn);   // (round the inside to the upper arm)
+  float f = mod(s * atan(F.x * d.y - F.y * d.x, dot(F, d)), turn);
+  bool inside = f > b && f < all;
+  if (uElbowPart == 1) {
+    float past = f - 0.5 * all; elbowSkip = !inside || past < 0.0;
+    elbowFade = smoothstep(0.0, 1.0, past / max(min(b, 18.0 / max(length(d), 1.0)), 1e-4)); return p;
+  }
+  if (inside) { elbowSkip = f - b > 0.5 * all; return rot(p, c, uElbow); }
+  float past = f < all ? 0.0 : 1.0;                     // (which end it would run off at)
+  for (int it = 0; it < 15; it++) {
+    float a = 0.5 * (lo + hi); d = rot(p, c, s * a) - c;
+    f = mod(s * atan(F.x * d.y - F.y * d.x, dot(F, d)), turn);   // (rest: from the upper arm, all, on round the outside)
+    float t = f < all ? past : smoothstep(0.0, 1.0, (turn - f - 0.5 * (turn - all) + uElbowSoft.y) / (2.0 * uElbowSoft.y));
+    if (b * (1.0 - t) > a) lo = a; else hi = a;
+  }
+  return rot(p, c, s * 0.5 * (lo + hi));
+}
 float lidA = 1.0;                                      // how much of an eye's inside the lids leave showing
 void main() {
+  // A layer's padded quad changes as the arms move. Sample each canvas pixel
+  // at the same centre even when an unrelated layer changes its bounds.
+  vec2 vC = uView.xw + gl_FragCoord.xy * ((uView.zy - uView.xw) / uCanvas);
+  bool skipArm = false;
   vec2 p = vC;
   float sArm = 1e9;                                     // how far out along the raised arm, from its joint
   p.y -= uDrop;
@@ -717,6 +914,10 @@ void main() {
     if (uKind == 6 && p.y > uFootTurn.x) p.x -= uFootTurn.y * (p.y - uFootTurn.x);
   }
   if (uKind == 4) {
+    if (uSkirtWave.x != 0.0) {                         // (opt-in, motion.skirtWave) a ripple running along the hem,
+      float w = pow(clamp((p.y - uSkirtY.x) / (uSkirtY.y - uSkirtY.x), 0.0, 1.0), 2.0);   // more toward the hem
+      p.y -= uSkirtWave.x * w * sin(6.2831853 * p.x / uSkirtWave.z - uSkirtWave.y);
+    }
     if (uSkirtDZ.x != 0.0 || uSkirtDZ.y != 0.0) {
       float w = pow(clamp((p.y - uSkirtY.x) / (uSkirtY.y - uSkirtY.x), 0.0, 1.0), 2.0);
       p.y -= uSkirtDZ.y * w;
@@ -741,10 +942,25 @@ void main() {
   } else if (uKind != 6 && uKind != 5) {
     p = rot(p, uWaist, -uSway);
     p.y = uWaist.y + (p.y - uWaist.y) / uBreath;
-    if (uKind == 1) {
-      p.x = twistX(p, mix(uBodyDepth.x, uBodyDepth.y, smoothstep(uBodyDepth.z, uBodyDepth.w, p.y)));
+    if (uKind == 1 && uShoulderPin == 1) {
+      p = rot(p - vec2(uShoulderDX, 0.0), uShoulder, -uArm);
+    } else if (uKind == 1) {
+      float depth = mix(uBodyDepth.x, uBodyDepth.y, smoothstep(uBodyDepth.z, uBodyDepth.w, p.y));
+      // The upper end of a depth ramp follows the chin, its lower end turns with the shirt.
+      p.x -= (uBodyDepth.y - depth) * uHeadDX;
+      float tx = twistX(p, depth);
+      if (uCapeOn > 0 && uCapeYaw.z != 0.0) {
+        vec2 pa = p - vec2(uCapeYaw.z, 0.0);
+        float r = distance(pa, uCapeL[uCapeOn == 1 ? 0 : 1].xy);
+        tx = mix(tx, pa.x, smoothstep(uCapeYaw.x, uCapeYaw.y, r));
+      }
+      p.x = tx;
       for (int i = 0; i < 2; i++) if (uRise[i].z > 0.0) p = riseBack(p, i, uRise[i].z, 1e9);   // (up the seam: its side
                                                                        // slides along itself)
+      if (uClothOn == 1) p = clothBack(p);              // (opt-in, motion.cloth)
+      if (uCapeOn > 0) for (int i = 0; i < 2; i++) if ((uCapeOn & (1 << i)) != 0) p = capeBack(p, i);   // (opt-in,
+                                                                       // motion.capeLift)
+      for (int i = 0; i < 2; i++) if ((uGird & (1 << i)) != 0) p = girdBack(p, i);   // (opt-in, motion.shoulderLift)
       if (uBreast != vec2(0.0)) {                       // the breasts on their spring, fading out from both centres
         vec2 a = (p - uBreastC.xy) / uBreastR, b = (p - uBreastC.zw) / uBreastR;
         float w = min(1.0, exp(-dot(a, a)) + exp(-dot(b, b)));
@@ -757,10 +973,8 @@ void main() {
       }
     } else if (uKind == 2 || uKind == 3) {               // motion.sewn: the shirt's warp at the seam, the arm's down the arm
       if (uRiseBy != 0.0) p = riseBack(p, uKind - 2, uRiseBy, RISE_OUT);   // a raised sleeve's armhole: to the shirt's
-      vec2 pa = rot(p - vec2(uShoulderDX, 0.0), uShoulder, -uArm), d = p - uShoulder;
-      float t = d.x * uAxis.y - d.y * uAxis.x, k = sewK(p);
-      if (uStretch > 0.0) k *= smoothstep(0.0, uStretch, (uSeam.z - t) * sign(uSeam.z - uSeam.x));   // a sleeve's inner side stays
-      p = mix(vec2(twistX(p, 1.0), p.y), pa, k);
+      vec2 pa = rot(p - vec2(uShoulderDX, 0.0), uShoulder, -uArm);
+      p = mix(vec2(twistX(p, 1.0), p.y), pa, sewK(pa));
       // the walk's swing toward the camera, about the joint (a forearm further, about the elbow), only shortened: drawn
       // bigger as the camera would, an arm went thick swinging forward and thin swinging back 
       if (uArmP != vec2(0.0)) {
@@ -768,7 +982,13 @@ void main() {
         p = uElbowFar == 1 ? pitchedFlat(p, uJoint.y, e, uArmP.x + uArmP.y, uElbowAt.y)
                            : pitchedFlat(p, uJoint.y, vec2(0.0), uArmP.x, uJoint.y);
       }
-      if (uElbow != 0.0) {                              // the puppet's elbow, bent after the raise (the raise's ease round
+      if (uElbow != 0.0 && uElbowSoft.y > 0.0) p = elbowBack(p);
+      else if (uElbow != 0.0 && uElbowHalf >= 5) {      // (opt-in) 5 / 6: the halves of a rigid sleeve, each painted with
+        vec2 o = -sign(uElbow) * vec2(-uElbowAx.y, uElbowAx.x);   // a round cap over the elbow (a plate gauntlet):
+        if (uElbowHalf == 6) p = rot(p, uElbowAt - ELBOW_IN * o, uElbow);   // whole, the lower one turned about the
+                                                         // joint, neither cut at the split (cut there, the plates were
+                                                         // sliced along a diagonal; the caps lap, the upper one on top)
+      } else if (uElbow != 0.0) {                       // the puppet's elbow, bent after the raise (the raise's ease round
         vec2 o = -sign(uElbow) * vec2(-uElbowAx.y, uElbowAx.x), c = uElbowAt - ELBOW_IN * o;   // its joint goes by the
         vec2 fs = rot(uElbowFx, vec2(0.0), -uElbow), tip = uElbowAx - fs;   // angle there: a forearm bent back up
         vec2 sn = uElbowAx + fs;                         // toward it was left behind),
@@ -797,10 +1017,13 @@ void main() {
         onto = onto && (narrow || !nin);                 // (and all of it, unturned, till the forearm is past straight:
                                                          // drawn bent away, its overhang over the forearm was cut off)
         float kap = smoothstep(0.0, ELBOW_FADE, abs(uElbow));   // (opt-in) and what the split cuts off of a piece
-        bool fadeK = false;                              // fades out over the first of the bend, drawn as it is (cut off
+        float kapC = smoothstep(0.0, ELBOW_CUT_FADE, abs(uElbow));
+        bool fadeK = false, fadeT = false;               // fades out over the first of the bend, drawn as it is (cut off
         if (fore && uElbowHalf == 1 && !onto && dot(uElbowAx, fs) >= -0.7) {   // at once, the upper arm's overhang
-          if (kap >= 1.0) discard;                       // past it popped off, and stayed so once a hold eased back,
-          fadeK = true; fore = false; }                  // never quite to 0)
+          if (kapC >= 1.0) discard;                      // past it popped off, and stayed so once a hold eased back,
+          fadeK = true; fadeT = true; fore = false; }    // never quite to 0), turned with the forearm it lies on (left
+                                                         // unturned, it stood off the turned forearm as a see-through
+                                                         // ghost of the sleeve at small bends: Peko's and Nao's)
         if (narrow && nin && uElbowHalf == 4) discard;   // (and its copies there none, but fading: unturned, the
         if (narrow && nin && uElbowHalf == 3) { if (kap >= 1.0) discard; fadeK = true; }   // forearm's line jogged at
                                                          // the split)
@@ -818,12 +1041,12 @@ void main() {
                                                          // out of it as a stub; 3, opt-in: an upper-arm piece that is a
                                                          // forearm piece's copy, its own drawing run on to the split, as
                                                          // the rest pose draws it: not mirrored, no lap)
-        vec2 q = fore ? rot(p, c, uElbow) : p;
+        vec2 q = fore || fadeT ? rot(p, c, uElbow) : p;
         tip /= max(length(tip), 1e-4);
         float l = dot(p - c, vec2(-tip.y, tip.x)), cut = ELBOW_TIP - l * l / (2.0 * ELBOW_ROUND) - dot(p - c, tip);
         bool mitre = dot(q - c, fore ? -uElbowFx : uElbowAx) > 0.0;
         bool cutK = false;                               // (a rounded cut's part past it, fading: see below)
-        if (fadeK) elbowFade = 1.0 - kap;
+        if (fadeK) elbowFade = 1.0 - (fadeT ? kapC : kap);
         else if (uElbowRU.w > 0.0) {                         // (opt-in) rounded: a circle tangent to both outer edges
           vec2 n2 = rot(uElbowRF.xy, vec2(0.0), -uElbow), t1 = vec2(-uElbowRU.y, uElbowRU.x);
           t1 *= sign(dot(t1, uElbowAx)); vec2 t2 = vec2(-n2.y, n2.x); t2 *= -sign(dot(t2, fs));   // (each toward it)
@@ -865,9 +1088,11 @@ void main() {
           if (!sect) e = (f2 ? h2 - dot(p - c, n2) : h1 - dot(p - c, uElbowRU.xy))
                          + (uElbowLet * max(0.0, -ta - 30.0) + far) * (1.0 - w);
           cutK = e < 0.0;                               // (over the first of the bend what it cuts fades out, as drawn,
-          if (cutK) { if (kap >= 1.0) discard;          // and its line in: at once, the drawing's rim past a fitted line,
-            elbowFade *= 1.0 - kap; e = 1e9; }          // a robe's flare to the armpit, its bell's hem, popped off; let
-          elbowEdge = e; elbowInk = kap;                // out, its line ran alongside the drawn one)
+          if (cutK) { if (kapC >= 1.0) discard;         // and its line in: at once, the drawing's rim past a fitted line,
+            elbowFade *= 1.0 - kapC; e = 1e9; }         // a robe's flare to the armpit, its bell's hem, popped off; let
+          elbowEdge = e; elbowInk = kapC;               // out, its line ran alongside the drawn one; over ELBOW_FADE, it
+                                                        // hung on half see-through at the small bends the live loop
+                                                        // idles at, a ghost of the sleeve: Peko's, Nao's)
           if (mitre && uElbowHalf < 3 && !onto && !cutK) q -= 2.0 * ta * a * kap;   // (the upper arm's tip, turned with
                                                         // the forearm, stood out of it in a step; cut off short, the arm's
                                                         // own edge did) (easing in)
@@ -893,12 +1118,13 @@ void main() {
         } else if (mitre) {                             // mitred, the cut outlined
           if (cut < 0.0) discard;
           elbowEdge = cut / sqrt(1.0 + l * l / (ELBOW_ROUND * ELBOW_ROUND)); }
-        p = q; seam = fore ? 1.0 : 0.0;                 // (ELBOW_IN; ELBOW_TIP past the elbow, each side's)
+        p = q; seam = fore || fadeT ? 1.0 : 0.0;        // (ELBOW_IN; ELBOW_TIP past the elbow, each side's)
         if (cutK) seam += 2.0;                          // (and at a rounded cut's edge: drawn as it is past it, the jump
                                                         // in its neighbours' mip level drew a faint dotted line along it)
-      } else if (uElbowHalf >= 3) discard;               // (straight, a forearm piece's copies none: drawn under it as
+      } else if (uElbowHalf == 3 || uElbowHalf == 4) discard;               // (straight, a forearm piece's copies none: drawn under it as
                                                          // well, its outline's soft rim doubled, and thinned at any bend)
-      if (uRaise != 0.0 || uRShift != vec2(0.0)) {       // raised: the lift taken off, the point turned back by a that
+      if (uGird != 0) p = girdBack(p, uKind - 2);
+      else if (uRaise != 0.0 || uRShift != vec2(0.0)) {  // raised: the lift taken off, the point turned back by a that
         vec2 d = p - uJoint, ax = rot(uJoint + uRAxis, uJoint, -uRaise) - uJoint;   // would turn by a
         sArm = dot(d - uRShift, ax);
         p -= uRShift * raiseK(d, ax);
@@ -923,7 +1149,20 @@ void main() {
         if ((ws < 0.0 && qu > bz.y) || (ws > 0.0 && qu < -bz.x)) discard;
         p = q;
       }
+      if (uForearm.x > 0.0) {
+        vec2 v = uForearmAx.zw, d = p - uForearmAx.xy;
+        float along = dot(d, v) / max(1.0, dot(v, v));
+        if (uForearm.z != 0.0) skipArm = (along >= .47) != (uForearm.z > 0.0);
+        // The centre of the arm turns toward the thumb while the two
+        // silhouettes, elbow joint and wrist splice stay in register.
+        vec2 normal = normalize(vec2(v.y, -v.x));
+        float r = uForearm.y, k = uForearm.x;
+        float surface = 1.0 - smoothstep(.25, 1.40, abs(dot(d, normal)) / r);
+        float span = smoothstep(.09, .56, along) * (1.0 - smoothstep(.66, .94, along));
+        p += normal * (uKind == 2 ? r : -r) * surface * span * (.14 * k + .11 * sin(3.14159265 * k));
+      }
     } else {
+      p.x -= uHeadDX;
       if (uHeadRide > 0.0) p.x = twistX(vec2(p.x, uHeadRide), 1.0);   // (opt-in) carried by the body's turn as its neck's
                                                                      // row is, so the neck stays under it, then turned
       p = rot(p, uPivot, -uRoll);
@@ -1008,7 +1247,7 @@ void main() {
       else if (cp.y < r.y) cp.y = r.y - (r.y - cp.y) * (r.y - r.x) / (r.y - r.x + u); }   // outer corner, squashed
     else if (uEye == 2) cp.y -= (1.0 - uEyeO) * r.z;                    // to the closed eye or stretched to the sclera's
     else if (uEye == 3 || uEye == 6) {                                  // bottom, the corner put (moved whole, it went
-      cp = uEyeC.xy + (cp - uEyeC.zw) / uEyeK;                          // way down closing); the iris, about the
+      cp = uEyeC.xy + (cp - uEyeC.zw) / (uIrisOn == 1 ? irisK(cp - uEyeC.zw) : uEyeK); if (uElemK != 1.0) cp = uEyeT + (cp - uEyeT) / uElemK;                        // way down closing); the iris, about the
       if (uEye == 6 && uEyeO > 1.0 && uRelOn == 0) {                    // pupil's middle, the canon's (6) wider without
         float f2 = clamp((cp.x - uEyeX.x) / uEyeX.y, 0.0, 23.0); int j = min(int(f2), 22);   // the lash's shadow
         float top = mix(uEyeR[j].x, uEyeR[j + 1].x, f2 - float(j));    // painted across its top (left under the lash
@@ -1033,10 +1272,56 @@ void main() {
   }
   if (uRelOn == 1) g = (uRelA * (g * uHalf) + uRelT) / uRelHalf;   // an expression's piece riding on this layer
   vec2 tc = (g + 1.0) * 0.5;
-  if (tc.x < 0.0 || tc.y < 0.0 || tc.x > 1.0 || tc.y > 1.0) discard;
+  // Take derivatives before discarding a neighbour outside the crop.
   vec2 dx = dFdx(tc), dy = dFdy(tc);
+  // The peak derivative of raiseK's smoothstep is 1.5 / window. As the angular
+  // compression approaches one, adjacent pixels can sample opposite sides of
+  // the shoulder. Ease in the cloth gradient limit before a blurred streak appears.
+  float compression = 0.0;
+  if ((uKind == 2 || uKind == 3) && uElbowFar == 0 && uRFull == 0.0) {
+    compression = 1.5 * abs(uRaise) / max(0.001, uRWin - RAISE_START);
+  } else if (uCapeOn > 0) {
+    for (int i = 0; i < 2; i++) if ((uCapeOn & (1 << i)) != 0) {
+      vec2 turn = uCapeJ[i].zw;
+      compression = max(compression, 1.5 * abs(turn.x) / max(0.001, turn.y - RAISE_START));
+    }
+  }
+  if (uGird != 0) compression = max(abs(uGirdJ[0].w), abs(uGirdJ[1].w)) * 1.25 / (uGirdE.y - uGirdE.x);
+  float limitLOD = (uKind == 2 || uKind == 3) && uElbow != 0.0 && uElbowSoft.y > 0.0 ? 1.0 : smoothstep(0.95, 0.98, compression);
+  // At the inside fold a discarded neighbour can inflate the texture gradient.
+  // Keep the thin sleeve overlap opaque without blurring its rim past the crease.
+  bool overlap = (uKind == 2 || uKind == 3) && uElbowHalf == 4;
+  if (uClothOn == 1 || overlap) limitLOD = 1.0;
   if (fwidth(seam) > 0.0) dx = dy = vec2(0.0);         // (beside a seam, the jump drew a blurred mip level as a line)
-  vec4 c = textureGrad(uTex, uAtlas.xy + tc * uAtlas.zw, dx * uAtlas.zw, dy * uAtlas.zw);
+  else if (limitLOD > 0.0) {
+    vec2 bx = uAi * dFdx(vC) / (2.0 * uHalf), by = uAi * dFdy(vC) / (2.0 * uHalf);
+    float maxGradient = overlap ? 1.5 : CLOTH_LOD;
+    dx *= mix(1.0, min(1.0, maxGradient * length(bx) / max(length(dx), 1e-12)), limitLOD);
+    dy *= mix(1.0, min(1.0, maxGradient * length(by) / max(length(dy), 1e-12)), limitLOD);
+  }
+  // The palm atlas is registered in the hand's local texel space and may
+  // extend beyond its hanging silhouette. Everything upstream of the wrist
+  // continues to use the original layer, including its elbow and sleeve.
+  vec4 c;
+  bool inTurn = false;
+  if (uPalmGrid.x > 0.0) {
+    vec2 local = (tc * (2.0 * uHalf) - uPalmBox.xy) / uPalmBox.zw;
+    if (all(greaterThanEqual(local, vec2(0.0))) && all(lessThanEqual(local, vec2(1.0)))) {
+      float i = floor(uPalmGrid.z), j = min(i + 1.0, uPalmGrid.x * uPalmGrid.y - 1.0);
+      vec2 a = vec2(mod(i, uPalmGrid.x), floor(i / uPalmGrid.x));
+      vec2 b = vec2(mod(j, uPalmGrid.x), floor(j / uPalmGrid.x));
+      vec2 scale = (2.0 * uHalf) / (uPalmBox.zw * uPalmGrid.xy);
+      c = mix(textureGrad(uOpenTex, (a + local) / uPalmGrid.xy, dx * scale, dy * scale),
+              textureGrad(uOpenTex, (b + local) / uPalmGrid.xy, dx * scale, dy * scale), fract(uPalmGrid.z));
+      inTurn = true;
+    }
+  }
+  if (!inTurn && (tc.x < 0.0 || tc.y < 0.0 || tc.x > 1.0 || tc.y > 1.0)) discard;
+  if (!inTurn && uSS == 1) {                                       // (the mouth's layers) four taps inside the px, each over a
+    vec2 gx = dx * uAtlas.zw, gy = dy * uAtlas.zw, b = uAtlas.xy + tc * uAtlas.zw, hx = 0.5 * gx, hy = 0.5 * gy;   // quarter of it
+    c = 0.25 * (textureGrad(uTex, b + 0.25 * (gx + gy), hx, hy) + textureGrad(uTex, b + 0.25 * (gx - gy), hx, hy)
+              + textureGrad(uTex, b - 0.25 * (gx - gy), hx, hy) + textureGrad(uTex, b - 0.25 * (gx + gy), hx, hy));
+  } else if (!inTurn) c = textureGrad(uTex, uAtlas.xy + tc * uAtlas.zw, dx * uAtlas.zw, dy * uAtlas.zw);
   if (uTint == 1 && c.a > 0.0) c.rgb = tint(c.rgb / c.a) * c.a;
   else if (uTint == 2 && c.a > 0.0) c.rgb = tintEye(c.rgb / c.a) * c.a;
   if (elbowEdge < elbowW + 1.8 && uElbowLine.r >= 0.0)
@@ -1074,6 +1359,7 @@ void main() {
       if (uSkyK2.w > 0.5) c = vec4(A, 1.0) * c.a;     // (SKY.debug: the light alone)
     } else c = vec4(col * a, a);
   }
+  if (uEye == 6 && uRelOn == 0) c *= 1.0 - uOpenMix;   // (export.IRIS) the canon's iris, cut by its lids, gives way to the whole one
   if (uEye == 1 && uRelOn == 0) c = mix(c, texture(uOpenTex, tc), uOpenMix);   // its iris shrunk: the sclera repainted under it (eyesclera.py)
   c *= uOp * vis * lidA * elbowFade;
   if (uRelOn == 1) c *= clamp((uReveal * 1.08 - tc.y) / 0.08, 0.0, 1.0);    // a piece drawn in from its top
@@ -1084,6 +1370,7 @@ void main() {
   else if (uClipOn == 2) c *= mix(1.0, 1.0 - texelFetch(uClip, ivec2(gl_FragCoord.xy), 0).a, uClipMix);
   if (uBehind > 0.0) { ivec2 q = clamp(ivec2(gl_FragCoord.xy + uBehindShift), ivec2(0), textureSize(uBehindA, 0) - 1);
     c *= 1.0 - uBehind * max(texelFetch(uBehindA, q, 0).a, texelFetch(uBehindB, q, 0).a); }
+  if (skipArm || elbowSkip) discard;
   oCol = uAlphaOnly == 1 ? vec4(c.a) : c;
 }`;
 
@@ -1210,7 +1497,6 @@ function addScaledGrid(accum, addG, w) {
 function applyLayerDelta(base, delta, w) {
   if (!delta || Math.abs(w) < 1e-6) return base;
   const o = { ...base, A: base.A.slice(), t: [base.t[0], base.t[1]], op: base.op };
-  if (delta.dt) { o.t[0] += (delta.dt[0] || 0) * w; o.t[1] += (delta.dt[1] || 0) * w; }
   const dRot = (delta.dRot || 0) * w * Math.PI / 180;
   const dSx = Math.max(0.05, 1 + ((delta.dScale && delta.dScale[0]) || 0) * w);
   const dSy = Math.max(0.05, 1 + ((delta.dScale && delta.dScale[1]) || 0) * w);
@@ -1218,7 +1504,12 @@ function applyLayerDelta(base, delta, w) {
     const co = Math.cos(dRot), si = Math.sin(dRot);
     const m0 = co * dSx, m1 = -si * dSy, m2 = si * dSx, m3 = co * dSy, A = o.A;
     o.A = [m0 * A[0] + m1 * A[2], m0 * A[1] + m1 * A[3], m2 * A[0] + m3 * A[2], m2 * A[1] + m3 * A[3]];
+    if (delta.pivot) {
+      const [px, py] = delta.pivot, x = o.t[0] - px, y = o.t[1] - py;
+      o.t = [px + m0 * x + m1 * y, py + m2 * x + m3 * y];
+    }
   }
+  if (delta.dt) { o.t[0] += (delta.dt[0] || 0) * w; o.t[1] += (delta.dt[1] || 0) * w; }
   if (delta.dOp) o.op = Math.max(0, Math.min(1, o.op + delta.dOp * w));
   if (delta.F && delta.F.length) o.F = addScaledGrid(o.F, delta.F, w);
   return o;
@@ -1407,6 +1698,89 @@ function applySceneGraphToKey(key, a, pitch, bw) {
     }
   }
 }
+function jointWipe(key, amount) {
+  return amount < (key.wipe ?? 1) ? { ...key, wipe: amount } : key;
+}
+
+// Split at mid-forearm only when the wrist turns up. Both passes test the
+// same plane in resting canvas space, preserving the elbow's original order.
+function bindForearm(gl, U, M, L, amount, alphaOnly, front) {
+  if (!amount || !L?.forearm) {
+    gl.uniform3f(U.uForearm, 0, 0, 0);
+    return false;
+  }
+  const [wx, wy, radius] = L.forearm;
+  const [x, y] = M.elbow[L.kind === 2 ? "armR" : "armL"];
+  const pass = alphaOnly || amount < .98 ? 0 : front ? 1 : -1;
+  gl.uniform4f(U.uForearmAx, x, y, wx - x, wy - y);
+  gl.uniform3f(U.uForearm, amount, radius, pass);
+  return pass < 0;
+}
+
+// Hands and eyes are disjoint. Reuse the eye variant sampler and texture unit.
+function bindPalm(gl, U, spec, amount, tex) {
+  if (!spec?.grid || !amount || !tex) {
+    gl.uniform3f(U.uPalmGrid, 0, 0, 0);
+    return;
+  }
+  const [cols, rows] = spec.grid;
+  gl.activeTexture(gl.TEXTURE5);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(U.uOpenTex, 5);
+  gl.uniform4fv(U.uPalmBox, spec.box);
+  gl.uniform3f(U.uPalmGrid, cols, rows, amount * (cols * rows - 1));
+}
+
+function ramp(value, from, to) {
+  const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+// Measure the raised arm in shoulder space after the hold and any built-in
+// elbow bend are resolved. A wrist passing the shoulder leads a bent wave.
+function palmTurn(M, side, f, shift = [0, 0], cuff) {
+  const name = "arm" + side, s = side === "R" ? -1 : 1;
+  const sh = M.shoulder?.[name], sf = M.seam?.[name], elbow = M.elbow?.[name], hand = M.hand?.[name] ?? cuff;
+  if (!sh || !sf || !elbow || !hand) return 0;
+  const joint = [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]];
+  const raise = s * ((f.raise || 0) + (f["raise" + side] || 0));
+  const bend = f["elbow" + side] || 0, drawn = f["elbowDrawn" + side] ?? bend;
+  const swing = (f[name] || 0) + s * (f.lift || 0);
+  const [pitch, fore] = f["armP" + side] || [0, 0];
+  const x = elbow[0] - joint[0], y = elbow[1] - joint[1];
+  const inset = 20 * Math.sign(-s * bend) / (Math.hypot(x, y) || 1);
+  const pivot = [elbow[0] - inset * y, elbow[1] + inset * x];
+  const e = rotP(elbow, joint, raise);
+  const ey = joint[1] + (e[1] + shift[1] - joint[1]) * Math.cos(pitch);
+  const height = (p, v) => sh[1] - rotP([p[0] + shift[0], v], sh, swing)[1];
+  const upper = Math.hypot(elbow[0] - sh[0], elbow[1] - sh[1]) || 1;
+  // The shared grip point may sit inside a longer outfit's cuff.
+  function wristHeight(p) {
+    const h = rotP(rotP(p, pivot, s * bend), joint, raise);
+    const hy = ey + (h[1] - e[1]) * Math.cos(pitch + fore);
+    const reach = upper + Math.hypot(p[0] - elbow[0], p[1] - elbow[1]);
+    return height(h, hy) / reach;
+  }
+  const high = Math.max(height(e, ey) / upper, wristHeight(hand), cuff ? wristHeight(cuff) : -Infinity);
+  // Start the axial roll on the approach. A chest fold uses the original
+  // hand, even on a model whose resting arm was painted bent at the hip.
+  return ramp(high, -0.48, -0.02) * (1 - ramp(-drawn, 0.12, 0.72));
+}
+
+function armRaiseWeight(raise, range) {
+  if (!range) return Math.max(-1, Math.min(1, raise / 1.4));
+  const [from, to] = range;
+  return Math.sign(raise) * Math.max(0, Math.min(1, (Math.abs(raise) - from) / (to - from)));
+}
+
+function elbowWeight(elbow, raise, shape) {
+  const w = armRaiseWeight(Math.max(0, elbow), shape.elbowRange);
+  if (!shape.raiseFade) return w;
+  const [from, to] = shape.raiseFade;
+  const t = Math.max(0, Math.min(1, (Math.abs(raise) - from) / (to - from)));
+  return w * (1 - t * t * (3 - 2 * t));
+}
+
 function applyPitchAndBlend(key, f, fc) {
   const pitchD = pitchAt(f.pitch || 0);
   const BS = (P && P.blendShapes) || [];
@@ -1417,14 +1791,28 @@ function applyPitchAndBlend(key, f, fc) {
     for (const bs of BS) {
       const lo = bs.min ?? 0, hi = bs.max ?? 1;
       let w = (bs.default ?? 0) + (fb[bs.id] || 0);
-      if (bs.bind === "mouthOpen") w += ctl.vowel ? 1 : 0;
+      // (mouthOpen: as far as the key mouth is drawn open, eased with it, less for an I than an A; without one, on/off)
+      if (bs.bind === "mouthOpen") w += kmOpening != null ? kmOpening : (ctl.vowel ? 1 : 0);
       else if (bs.bind === "eyeOpen") w += Math.max(0, Math.min(1, 1 - (ctl.eyes ?? 1)));
       else if (bs.bind === "eyeX") w += Math.max(-1, Math.min(1, (gz[0] || 0) / 7));
       else if (bs.bind === "eyeY") w += Math.max(-1, Math.min(1, (gz[1] || 0) / 3));
       else if (bs.bind === "breath") w += (f.breath || 1) - 1;
       else if (bs.bind === "angleX") w += f.a || 0;
       else if (bs.bind === "angleY") w += f.pitch || 0;
+      else if (bs.bind === "angleXY") w += (f.a || 0) * (f.pitch || 0);
       else if (bs.bind === "angleZ") w += Math.max(-1, Math.min(1, (f.roll || 0) / 0.35));
+      else if (bs.bind === "legAngleR") w += f.legR || 0;
+      else if (bs.bind === "legAngleL") w += f.legL || 0;
+      else if (bs.bind === "legPitchR") w += f.legPR?.[0] || 0;
+      else if (bs.bind === "legPitchL") w += f.legPL?.[0] || 0;
+      else if (bs.bind === "armRaiseR" || bs.bind === "armRaiseL") {
+        const raise = (f.raise || 0) + (f["raise" + bs.bind.slice(-1)] || 0);
+        w += armRaiseWeight(raise + (bs.raiseRange ? f.lift || 0 : 0), bs.raiseRange);
+      } else if (bs.bind === "elbowR" || bs.bind === "elbowL") {
+        const side = bs.bind.slice(-1);
+        const raise = (f.raise || 0) + (f.lift || 0) + (f["raise" + side] || 0);
+        w += elbowWeight(f["elbowDrawn" + side] ?? f[bs.bind] ?? 0, raise, bs);
+      }
       w = Math.max(lo, Math.min(hi, w));
       if (Math.abs(w) > 1e-5) { (bw ||= Object.create(null))[bs.id] = w; }
     }
@@ -1455,7 +1843,7 @@ function keyAt(a) {
     if (l0.hole !== undefined || l1.hole !== undefined) o.hole = lerp(l0.hole || 0, l1.hole || 0, f);
     if (l0.wipe !== undefined || l1.wipe !== undefined) o.wipe = lerp(l0.wipe ?? 1, l1.wipe ?? 1, f);
     if (l0.turn !== undefined || l1.turn !== undefined) o.turn = lerp(l0.turn || 0, l1.turn || 0, f);
-    if (l0.behind !== undefined || l1.behind !== undefined) o.behind = lerp(l0.behind || 0, l1.behind || 0, f) >= 0.5 ? 1 : 0;
+    if (l0.behind !== undefined || l1.behind !== undefined) o.behind = lerp(l0.behind || 0, l1.behind || 0, f);
     if (l0.cut !== undefined || l1.cut !== undefined) { o.cut = lerp(l0.cut || 0, l1.cut || 0, f); if (l0.slide && l1.slide) o.slide = lerpArr(l0.slide, l1.slide, f); }
     return o;
   });
@@ -1482,6 +1870,27 @@ function wearAt(g, now) { const w = wear[g]; if (!w) return ((P.outfits || {})[g
   const k = Math.min(1, (now - w[2]) / (((P.outfits || {})[g] || {}).secs || WEAR_S));
   return w[0] + (w[1] - w[0]) * k * k * (3 - 2 * k); }
 function wearTo(g, to) { const now = performance.now() / 1000; wear[g] = [wearAt(g, now), to, now]; }
+// Both drawings meet at the same pose halfway through the change.
+// Keep one opaque, blending the second only while their contours align.
+function applyOutfitTransition(outfit, w, yaw, layers, keys) {
+  if (!outfit.transition || !(w > 0 && w < 1)) return;
+  for (const [id, poses] of Object.entries(outfit.transition)) {
+    const i = layers.findIndex(l => l.id === id), k = keys[i];
+    if (!k || !poses.length) continue;
+    const amount = outfit.hide.includes(id) ? w : 1 - w;
+    const alpha = Math.max(0, Math.min(1, 1 + 16 * (amount - 0.5)));
+    if (!alpha) { keys[i] = { ...k, op: 0 }; continue; }
+    const u = (1 + Math.min(1, Math.max(-1, yaw))) * 0.5 * (poses.length - 1);
+    const a = poses[Math.floor(u)], b = poses[Math.ceil(u)], f = u % 1;
+    const t = 2 * (1 - amount);
+    keys[i] = {
+      ...k, op: k.op * alpha,
+      A: lerpArr(k.A, lerpArr(a.A, b.A, f), t),
+      t: lerpArr(k.t, lerpArr(a.t, b.t, f), t),
+      D: lerpGrids(k.D, lerpGrids(a.D, b.D, f), t),
+    };
+  }
+}
 function rotP(p, c, a) { const co = Math.cos(a), si = Math.sin(a), dx = p[0] - c[0], dy = p[1] - c[1];
   return [c[0] + co * dx + si * dy, c[1] - si * dx + co * dy]; }
 function cylFwd(p, a) {
@@ -1498,7 +1907,11 @@ function torsoFwd(p, m) {
   [x, y] = rotP([x, y], M().waist, m.sway); y += m.bounce;
   return [x + m.lean * (M().footY - y), y];
 }
-function headFwd(p, m, ang) { return torsoFwd(rotP(cylFwd(p, ang), P.head.pivot, M().roll0 + m.roll), m); }
+function rolledHead(p, m) {
+  const q = rotP(p, P.head.pivot, M().roll0 + (m.roll || 0));
+  return [q[0] + neckDX(m.body), q[1]];
+}
+function headFwd(p, m, ang) { return torsoFwd(rolledHead(cylFwd(p, ang), m), m); }
 // (arm3d's face points) a canon point on head layer id, moved as that layer is drawn now: its head turn's keyform
 // (from the turn's middle one), the head's cylinder turned by the layer's turn as the shader turns it (its inverse:
 // more down a jaw's side, faded below the chin else; a hooked layer moved whole by its hook's), the head's roll,
@@ -1521,13 +1934,27 @@ function layerFwd(id, p, m) {
     q = cylFwd(h, a);
   }
   if (m.pitch) q = pitchFwd(q, m.pitch, L.pitchGroup || pitchGroup(L.id));
-  return torsoFwd(rotP(q, H.pivot, M().roll0 + (m.roll || 0)), m);
+  return torsoFwd(rolledHead(q, m), m);
 }
 function shoulderDX(body, x) {      // motion.shoulder_dx
   const p = Math.asin((x - M().bodyC) / M().bodyR); let q = p;
   for (let i = 0; i < 5; i++) q = p + body * Math.cos(q);
   return M().bodyR * (Math.sin(q) - Math.sin(p));
 }
+// Small turns already have hand-fitted neck and face keyforms. For an
+// independent body turn, carry the head rigidly at its pivot to keep the
+// face, hair, horns and glasses together. A turn chain supplies its own ride.
+function neckDX(body) {
+  const MM = M(), pivot = P.head.pivot;
+  if (!body || !pivot || !MM.bodyR || MM.turnChain || Math.abs(pivot[0] - MM.bodyC) >= MM.bodyR) return 0;
+  const follow = Math.abs(MM.bodyFollowLR?.[body < 0 ? 0 : 1] ?? MM.bodyFollow?.[0] ?? 0);
+  if (Math.abs(body) <= follow) return 0;
+  const t = Math.min(1, (Math.abs(body) - follow) / Math.max(0.001, 2 * follow));
+  const smooth = (x, a, b) => { const z = Math.max(0, Math.min(1, (x - a) / (b - a))); return z * z * (3 - 2 * z); };
+  const w = MM.twistY ? 1 - smooth(pivot[1], MM.twistY[0], MM.twistY[1]) : 1;
+  return shoulderDX(body * w, pivot[0]) * t * t * (3 - 2 * t);
+}
+const dropped = (p, f) => [p[0], p[1] + (f.drop || 0)];         // (a step's own drop, the whole of her)
 function hipsFwd(p, m) { const y = p[1] + m.bounce; return [p[0] + m.lean * (M().footY - y), y]; }
 function headTheta(m) { return M().roll0 + m.roll + m.sway + m.lean; }
 function chainLen(n) { if (n === "skirt") return M().skirtY[1] - M().skirtY[0]; const h = M().hair.find((c) => c.name === n); return h.tip - h.top; }
@@ -1554,16 +1981,15 @@ const JOINT = 70, HIPS = { R: [485, 1700], L: [828, 1700] }, FLARE = [2.1, 0.2, 
 // forearm across her front) up to IN (~145 degrees), and out only as far as the shoulder can turn the forearm that way: OUT[0] with the
 // arm down, easing to OUT[1] raised past OUT_AT (a flexed arm, a hand behind the head). Bent out further, she reached
 // up and in with her elbow at her waist and her forearm out sideways (arms moving only as they physically could).
-// The hand nearest the drag that way is taken, less COST px per radian away from the last pose (no flips between the
-// two ways to a point), and it stays out of her face (an ellipse about FACE: half-width, half-height, canon px). A hand
-// within GRAB px is taken
+// Score each possible reach by wrist distance, face clearance and continuity through a straight elbow.
+// Continuity can cost up to half COST pixels on long drags. Pick the nearest free hand within GRAB.
 const PUPPET = { raise: [-0.15, 1.8], in: 2.55, out: [0.45, 2.0], outAt: [0.3, 1.3], cost: 60,
                  face: [650, 470, 230, 280], grab: 160 };
 // Walking (the Walk button): toward a camera that keeps pace with her, a step every STEP s, each leg swinging forward
 // and back as a real one does, toward the camera and away (the thighs should warp toward the camera). Its thigh
 // swings from THIGH[0] back to THIGH[1] forward (radians) while the knee bends up to KNEE and straightens to land, then
 // goes back under her as she goes over it (the knee giving GIVE); her hips are as low as her straighter leg takes them.
-// What comes nearer is drawn bigger: the camera (CAM) is at her hips' height, middle x and distance in canon px, so a
+// What comes nearer is drawn bigger. The lens sits at hip height, 4.5 leg lengths from the figure, so a
 // foot landing nearer lands lower and bigger. The skirt over a thigh swinging forward is pushed out SKIRT of its angle.
 // Her weight goes over the foot down (LEAN, ROLL), her shoulders turn against her hips (TWIST), and each arm swings
 // against its leg, toward the camera and back (ARM of the other thigh's angle; swaying sideways looked odd), its
@@ -1674,12 +2100,123 @@ function walk(t) {           // the walk's moves at t (none when she isn't walki
            roll: amp * WALK.roll * side * Math.PI / 180, body: WALK.twist * (R[0] - L[0]) / (fwd - back),
            armR: arm(L[0]), armL: arm(R[0]), skirt: [skirt(R[0]), skirt(L[0])], amp };
 }
+// ---- (opt-in) the performance director ---------------------------------------------------------------------------------
+// motion.perform in the pack or ?perform=1 (?perform=0: off): the Performance button runs a show
+// made from what the model has, a pure function of time on a beat grid. 8-beat phrases, each one move (PERF_MOVES), eased
+// into the next over a beat; a face per slot from the pack's own, with its gesture (PERF_GESTURE); a dip on every beat and
+// hops, for the hair and skirt. A score (__rigApi.perform(score), from a song: {bpm, beat0, sections: [[t0, t1, kind]]})
+// fits it to the song: intro, verse, chorus, showcase (a face every two beats), outro (winding down), end (settles
+// and holds). Without one it
+// loops verse, chorus, showcase at motion.perform.bpm (120). Turns within 0.8; arms within raise 0.6 and elbow 1.2
+// (positive: the forearm up and out)
+const perfOn = () => !!ctl.perfScore || (QP.get("perform") ?? (M().perform ? "1" : "0")) !== "0";
+const PERF_SECTIONS = {   // each kind of section: its moves, its faces, how much it dips on the beat, beats per face
+  intro: { moves: ["groove", "look", "hug"], faces: ["Neutral", "Neutral", "Shy"], bob: 0.5, every: 8 },
+  verse: { moves: ["sway", "look", "groove", "nod", "hug"], faces: ["Neutral", "Happy", "Shy Blush", "Smug", "Cute"], bob: 0.8, every: 8 },
+  chorus: { moves: ["swing", "sweep", "wave", "hops", "hops"], faces: ["Excited", "Laugh", "Starry", "Love", "Wink", "Happy"], bob: 1.2, every: 4 },
+  showcase: { moves: ["showcase"], faces: ["Surprised", "Love", "Angry", "Crying", "Dizzy", "Starry", "Flustered", "Gloom", "Shock",
+                                          "Wink", "Sleepy", "Pout", "Yandere", "Laugh", "Excited"], bob: 0.5, every: 2 },
+  outro: { moves: ["sway", "look"], faces: ["Relieved", "Sleepy", "Happy"], bob: 0.3, every: 8 },   // (winding down)
+  end: { moves: ["rest"], faces: ["Blow Kiss"], bob: 0, every: 16 },
+};
+const PERF_LOOP = ["verse", "verse", "chorus", "chorus", "showcase", "showcase"];
+const PERF_ARMS = new Set(["wave", "swing", "hug"]);
+// a face's gesture: [turn, nod, tilt (rad), hop]
+const PERF_GESTURE = { Sad: [0, 0.35, 0], Crying: [0, 0.3, 0.05], Gloom: [0, 0.4, 0], Surprised: [0, -0.2, 0, 1],
+  Shock: [0, -0.25, 0, 1], Angry: [0, 0.15, 0], Love: [-0.2, 0.05, -0.08], Starry: [0.15, -0.15, 0.05], Dizzy: [0, 0.05, 0.1],
+  Sleepy: [-0.1, 0.3, 0.1], Wink: [0.25, 0.05, 0.06], Laugh: [0.1, -0.2, 0.03], Flustered: [-0.3, 0.15, -0.05],
+  Pout: [0.3, 0.1, -0.06], Yandere: [0, 0.2, 0.08], Excited: [0, -0.15, 0, 1], Smug: [0.2, -0.1, 0.06], Shy: [-0.35, 0.2, -0.06],
+  Happy: [0.1, -0.05, 0.04], Cute: [-0.15, 0.05, -0.08], Proud: [0, -0.2, 0], Relieved: [0, 0.1, 0.03] };
+const perfSS = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+const PERF_MOVES = {     // b: beats into the phrase (a little past either end while easing), s: a side (+1 / -1)
+  rest: () => ({}),
+  groove: (b, s) => ({ a: 0.16 * s * Math.sin(Math.PI * b / 4), roll: 0.06 * Math.sin(Math.PI * b / 2),
+                       sway: 0.012 * Math.sin(Math.PI * b / 2), pitch: 0.05 * Math.sin(Math.PI * b) }),
+  sway: (b, s) => ({ sway: 0.024 * s * Math.sin(Math.PI * b / 4), roll: -0.07 * s * Math.sin(Math.PI * b / 4),
+                     a: 0.12 * s * Math.sin(Math.PI * b / 4), pitch: 0.06 * Math.sin(Math.PI * b / 2) ** 2 }),
+  look: (b, s) => { const e = Math.sin(Math.PI * b / 8) ** 2;
+    return { a: 0.65 * s * e, roll: 0.09 * s * e, pitch: -0.12 * e + 0.04 * Math.sin(Math.PI * b) }; },
+  nod: (b, s) => ({ pitch: 0.24 * Math.sin(Math.PI * b / 2) ** 2, a: 0.2 * s * Math.sin(Math.PI * b / 8), roll: 0.04 * s }),
+  sweep: (b, s) => ({ a: 0.75 * s * Math.sin(Math.PI * b / 4), roll: 0.1 * s * Math.sin(Math.PI * b / 4),
+                      sway: 0.016 * s * Math.sin(Math.PI * b / 4) }),
+  wave: (b, s) => { const e = perfSS(b / 1.2) * perfSS((8 - b) / 1.2), S = s > 0 ? "L" : "R";   // (her left: turn +)
+    return { a: 0.3 * s * e, roll: 0.05 * s * e, pitch: -0.08 * e, ["raise" + S]: 0.6 * e,
+             ["elbow" + S]: (1.0 + 0.2 * Math.sin(2 * Math.PI * b)) * e }; },
+  swing: (b, s) => { const e = perfSS(b / 1.2) * perfSS((8 - b) / 1.2), r = Math.sin(Math.PI * b / 2) ** 2;   // arms
+    return { raiseR: 0.32 * r * e, raiseL: 0.32 * (1 - r) * e, elbowR: 0.7 * r * e, elbowL: 0.7 * (1 - r) * e,   // pumped
+             lean: 0.004 * Math.sin(Math.PI * b / 2) * e, roll: 0.05 * s * Math.sin(Math.PI * b / 2) * e,      // in turn
+             a: 0.15 * s * Math.sin(Math.PI * b / 4), hop: 0.35 * e }; },
+  hug: (b, s) => { const e = perfSS(b / 1.5) * perfSS((8 - b) / 1.5);   // her forearms in round the plush, swaying
+    return { raiseR: 0.08 * e, raiseL: 0.08 * e, elbowR: -0.95 * e, elbowL: -0.95 * e, pitch: 0.08 * e,
+             roll: 0.08 * s * Math.sin(Math.PI * b / 4), a: 0.2 * s * Math.sin(Math.PI * b / 4),
+             lean: 0.004 * s * Math.sin(Math.PI * b / 2) }; },
+  hops: (b, s) => { const e = perfSS(b - 0.5) * perfSS(7.5 - b);
+    return { hop: e, sway: 0.01 * s * Math.sin(Math.PI * b / 2), roll: 0.05 * s * Math.sin(Math.PI * b / 2), pitch: -0.06 * e,
+             raiseR: 0.15 * e, raiseL: 0.15 * e, elbowR: 0.3 * e, elbowL: 0.3 * e }; },
+  showcase: () => ({}),
+};
+const PERF_KEYS = ["a", "pitch", "roll", "sway", "lean", "raiseR", "raiseL", "elbowR", "elbowL", "hop"];
+function perfGrid(t) {   // -> beat count at t, seconds a beat, the section kind at a beat count, where it began and
+  // how many phrases of its kind came before it (looping: each pass goes on down the section's moves and faces)
+  const sc = ctl.perfScore, bpm = sc ? sc.bpm : (M().perform && M().perform.bpm) || 120, beat0 = sc ? sc.beat0 : 0;
+  const B = (t - beat0) * bpm / 60, spb = 60 / bpm, n = PERF_LOOP.length;
+  const sec = (b) => {     // [kind, first beat, phrases of its kind before]
+    if (!sc) { const k = Math.floor(b / 8), kd = PERF_LOOP[((k % n) + n) % n]; let k0 = k;
+      while (k0 > k - n && PERF_LOOP[(((k0 - 1) % n) + n) % n] === kd) k0--;
+      return [kd, 8 * k0, Math.floor(k0 / n) * PERF_LOOP.filter((x) => x === kd).length]; }
+    const tb = beat0 + b * spb; let r = sc.sections.length ? [sc.sections[0][2], (sc.sections[0][0] - beat0) / spb, 0] : ["verse", -1e9, 0];
+    for (const [t0, , k] of sc.sections) if (tb >= t0 - 1e-6) r = [k, (t0 - beat0) / spb, 0];
+    return r;
+  };
+  return { B, spb, kind: (b) => sec(b)[0], start: (b) => sec(b)[1], prior: (b) => sec(b)[2] };
+}
+function perfPhrase(k, kind, j) {   // phrase k (the j-th of its section): its section's moves in turn, sides taking turns
+  const arms = !!(M().elbow && M().hand);
+  const list = (PERF_SECTIONS[kind] || PERF_SECTIONS.verse).moves.filter((n) => arms || !PERF_ARMS.has(n));
+  return { move: PERF_MOVES[list[j % list.length]], s: k % 2 ? 1 : -1 };
+}
+function perform(t) {   // the show's pose at t: head, sway, arms, hops, the face
+  const { B, spb, kind, start, prior } = perfGrid(t), k = Math.floor(B / 8), q = {};
+  for (const key of PERF_KEYS) q[key] = 0;
+  const add = (j, b, w) => { const ph = perfPhrase(j, kind(8 * j), Math.max(0, Math.round((8 * j - start(8 * j)) / 8)) + prior(8 * j));
+    const v = ph.move(b, ph.s); for (const key in v) q[key] += w * v[key]; };
+  const u = B - 8 * k;                       // each phrase eased into the next over the beat round their join
+  if (u < 0.5) { const w = perfSS(u + 0.5); add(k, u, w); add(k - 1, u + 8, 1 - w); }
+  else if (u > 7.5) { const w = perfSS(u - 7.5); add(k, u, 1 - w); add(k + 1, u - 8, w); }
+  else add(k, u, 1);
+  // the face: the section's slots of `every` beats from its start, in its list's order, each with its gesture
+  const sk = kind(B), sec = PERF_SECTIONS[sk] || PERF_SECTIONS.verse, every = sec.every, Bs = start(B);
+  const faces = sec.faces.filter((n) => P.expr.faces[n]), slot = Math.floor((B - Bs) / every), v = (B - Bs) / every - slot;
+  q.face = faces.length ? faces[(slot + prior(B) * 8 / every) % faces.length] : null;
+  const [ga, gp, gr, gh] = PERF_GESTURE[q.face] || [0, 0, 0, 0], gw = sk === "showcase" ? 1 : 0.6;
+  const e = perfSS(v / 0.25) * perfSS((1 - v) / 0.25);   // in and out over a quarter of the slot
+  q.a += gw * ga * e; q.pitch += gw * gp * e; q.roll += gw * gr * e; q.hop += (gh || 0) * e * (every <= 2 ? 0.7 : 0.4);
+  if (q.face === "Dizzy") q.roll += 0.06 * Math.sin(Math.PI * B) * e;
+  // a dip on every beat (as deep as its section's), and hops: up between the beats, landing in a dip on the beat
+  const bd = M().bounces[1], half = M().bounces[2], d = (B - Math.round(B)) * spb;
+  q.bounce = bd * (PERF_SECTIONS[kind(Math.round(B))] || sec).bob * Math.exp(-((d / half) ** 2));
+  const hopH = 4 * bd * Math.max(0, Math.min(1, q.hop)), c = -Math.cos(2 * Math.PI * B);
+  q.bounce += hopH * (c > 0 ? -c * c : 0.3 * c * c);
+  if (sk === "end") {   // the end: everything eased back to rest over two beats, then held
+    const r = 1 - perfSS((B - Bs) / 2);
+    for (const key of PERF_KEYS) q[key] *= r;
+    q.bounce *= r;
+  }
+  q.a = clampAbs(q.a, 0.8); q.pitch = clampAbs(q.pitch, 0.6);
+  for (const S of ["R", "L"]) { q["raise" + S] = Math.min(0.6, Math.max(0, q["raise" + S]));
+    q["elbow" + S] = clampAbs(q["elbow" + S], 1.2); }
+  return q;
+}
 function drive(t) {
   const [period, leanA, swayA] = M().sway, ph = 2 * Math.PI * t / period;
   let bounce = M().stepBounce * (1 - Math.cos(2 * ph)) / 2;
   const [when, depth, half] = M().bounces;
-  let a, pitch, roll, body;
-  if (ctl.auto) {
+  let a, pitch, roll, body, q = null;
+  if (ctl.auto && perfOn()) {
+    q = perform(t - ctl.autoT0);
+    a = q.a; pitch = q.pitch; roll = q.roll; bounce += q.bounce;
+    body = follow(perform(t - ctl.autoT0 - M().bodyFollow[1]).a);
+  } else if (ctl.auto) {
     const tl = (t - ctl.autoT0) % M().dur;
     a = keyed(M().timeline.a, tl); roll = keyed(M().timeline.roll, tl) * Math.PI / 180;
     pitch = 0.09 * Math.sin(2 * Math.PI * t / 5.7 + 0.3) + 0.05 * Math.sin(2 * Math.PI * t / M().breath[0] - 0.6);
@@ -1687,11 +2224,12 @@ function drive(t) {
     for (const t0 of when) bounce += depth * Math.exp(-(((tl - t0) / half) ** 2));
   } else {
     a = ctl.a; pitch = ctl.pitch; roll = ctl.roll; body = ctl.body;
+    if (M().acting && !camActive()) roll -= M().acting.tilt * a;
   }
   for (const k of [0, 1, 2]) bounce += depth * Math.exp(-(((t - ctl.bounceAt - k * 0.5) / half) ** 2));
   const tau = 2 * Math.PI * t;              // and she never holds quite still: a slow drift of the head's turn and tilt
   if (!camActive()) {
-    a += 0.035 * Math.sin(tau / 7.3) + 0.02 * Math.sin(tau / 4.1 + 1.0);
+    a += (M().acting?.drift ?? 1) * (0.035 * Math.sin(tau / 7.3) + 0.02 * Math.sin(tau / 4.1 + 1.0));
     roll += (1.2 * Math.sin(tau / 6.1 + 0.5) + 0.7 * Math.sin(tau / 3.7)) * Math.PI / 180;
     if (!ctl.auto) pitch += 0.03 * Math.sin(tau / 6.7 + 0.8) + 0.015 * Math.sin(tau / 3.9);
   }
@@ -1706,9 +2244,11 @@ function drive(t) {
   } else if (ctl.armsHold) { for (const s in ctl.armsHold) ctl.arms[s].raiseTo = ctl.arms[s].elbowTo = 0; ctl.armsHold = null; }  // rest after
   const sk = (P.expr.faces[faceName(t)] || {}).shake;      // (opt-in) a face's tremble: her head shivering
   if (sk) { a += 0.012 * sk * Math.sin(2 * Math.PI * 11 * t); roll += 0.6 * sk * Math.PI / 180 * Math.sin(2 * Math.PI * 13 * t + 1); }
-  const w = walk(t), A = ctl.arms, z2 = [0, 0];
-  return { a, pitch, roll: roll + (w ? w.roll : 0), lean: leanA * Math.sin(ph) + ctl.swayFollow * 0.09 + (w ? w.lean : 0),
-           sway: -swayA * Math.sin(ph + 0.4) + ctl.swayFollow,
+  const w = walk(t), z2 = [0, 0];
+  const A = q ? { R: { raise: q.raiseR, elbow: q.elbowR }, L: { raise: q.raiseL, elbow: q.elbowL } } : ctl.arms;   // (the
+  return { a, pitch, roll: roll + (w ? w.roll : 0),                                                            // show's)
+           lean: leanA * Math.sin(ph) + ctl.swayFollow * 0.09 + (w ? w.lean : 0) + (q ? q.lean : 0),
+           sway: -swayA * Math.sin(ph + 0.4) + ctl.swayFollow + (q ? q.sway : 0),
            bounce, breath: 1 + M().breath[1] * Math.sin(2 * Math.PI * t / M().breath[0]),
            body: body + (w ? w.body : 0), lift: ctl.lift, raise: ctl.raise, legR: ctl.legR, legL: ctl.legL,
            raiseR: A.R.raise, raiseL: A.L.raise, elbowR: A.R.elbow, elbowL: A.L.elbow,
@@ -1774,12 +2314,10 @@ function simStep(t, dt) {
     ctl.roll += (ctl.rollTarget - ctl.roll) * Math.min(1, (camActive() ? 8 : 5) * dt);
     ctl.body += (follow(ctl.a) - ctl.body) * Math.min(1, 2.5 * dt);
   }
-  const m_a_now = ctl.auto ? keyed(M().timeline.a, (t - ctl.autoT0) % M().dur) : ctl.a;
+  const m_a_now = !ctl.auto ? ctl.a : perfOn() ? perform(t - ctl.autoT0).a : keyed(M().timeline.a, (t - ctl.autoT0) % M().dur);
   ctl.swayFollow += (m_a_now * 0.022 - ctl.swayFollow) * Math.min(1, 3.0 * dt);
   ctl.lift += (ctl.liftTarget - ctl.lift) * Math.min(1, 4 * dt);
-  for (const A of Object.values(ctl.arms)) {   // the puppet's arms follow the drag a beat behind
-    A.raise += (A.raiseTo - A.raise) * Math.min(1, 10 * dt); A.elbow += (A.elbowTo - A.elbow) * Math.min(1, 10 * dt);
-  }
+  for (const A of Object.values(ctl.arms)) easeArm(A, dt);
   const m = drive(t);
   ctl.calm += (m.walk - ctl.calm) * Math.min(1, CALM[m.walk > ctl.calm ? 0 : 1] * dt); m.calm = ctl.calm;
   const r = roots(m);
@@ -1812,7 +2350,9 @@ function simStep(t, dt) {
   }
   for (const [s, st] of Object.entries(sim.flare)) {
     const w = 2 * Math.PI * FLARE[0];
-    const want = Math.min(FLARE[3], FLARE[2] * Math.max(0, m["leg" + s]));
+    const want = Math.min(FLARE[3], FLARE[2] * Math.max(0, m["leg" + s])     // (opt-in, motion.flareHop: both sides
+      + (M().flareHop ? M().flareHop * Math.max(0, -sim.st.skirt[2]) / chainLen("skirt") : 0));   // out as the skirt
+                                                                                                  // floats up on a drop)
     st[1] += (-w * w * (st[0] - want) - 2 * FLARE[1] * w * st[1]) * dt; st[0] += st[1] * dt;
   }
   for (const [n, [hz, damp, follow, gain, vgain]] of Object.entries(M().springs)) {
@@ -1824,6 +2364,14 @@ function simStep(t, dt) {
                                                                                     // to swing out as she stops)
     const wv = w * 1.3;
     s[3] += (-wv * wv * s[2] - 2 * damp * wv * s[3] - vgain * ay) * dt; s[2] += s[3] * dt;
+  }
+  const SW = M().skirtWave;
+  if (SW) {                   // (opt-in) the hem's ripple: as big as the skirt's swing is fast (a little at rest), running
+    sim.wave ||= [0, 0, 1];   // the way it swings (amp px at the hem, len px a wave, speed waves a second)
+    const v = sim.st.skirt[1], want = SW.amp * Math.min(1, SW.idle + SW.gain * Math.abs(v));
+    sim.wave[0] += (want - sim.wave[0]) * Math.min(1, 2.5 * dt);
+    if (Math.abs(v) > 0.02) sim.wave[2] = Math.sign(v);
+    sim.wave[1] += 2 * Math.PI * SW.speed * sim.wave[2] * dt;
   }
   const [lowHz, lowLag, lowDamp = 1] = M().lockLower, th = headTheta(m);
   for (const L of allLocks()) {               // motion.simulate's: the lower half lags the upper
@@ -1848,7 +2396,10 @@ function simStep(t, dt) {
     s[1] += (-w * w * s[0] - 2 * damp * w * s[1] - gs * as) * dt; s[0] += s[1] * dt;               // the arm as it hangs
     s[3] += (-w * w * s[2] - 2 * damp * w * s[3] - gt * at) * dt; s[2] += s[3] * dt;
   }
-  if (CH.length) chainStep(m, dt, t);
+  if (CH.length) {
+    const h = P.expr.holds?.[holdName(t)];
+    chainStep(armFrame(m, h?.still, h?.arms), dt, t);
+  }
   sim.h0 = sim.h1; sim.h1 = r;
   return m;
 }
@@ -1860,18 +2411,23 @@ function chainTarget(c, m) {
   let fwd;
   if (c.parent === "head") {
     const a = Math.abs(m.a) * (m.a < 0 ? turn.R : turn.L) * c.depth, pg = c.pitchGroup || "face";
-    fwd = (p) => torsoFwd(rotP(pitchFwd(cylFwd(p, a), m.pitch || 0, pg), P.head.pivot, M().roll0 + m.roll), m);
+    fwd = (p) => torsoFwd(rolledHead(pitchFwd(cylFwd(p, a), m.pitch || 0, pg), m), m);
   }
   else if (c.parent === "armR" || c.parent === "armL") {
     const arm = c.parent, sg = arm === "armL" ? 1 : -1, sh = M().shoulder[arm];
-    const a = armSway(arm, m)
+    // (a fixed pose draws the arm at the pose's own swing, f[arm], not the paused sim's: Malakor's settled drapes hung
+    // 25-70 px off his arms at rest when this read the sim)
+    const sw = m[arm] ?? armSway(arm, m);
+    const a = sw
       + sg * ((m.lift || 0) + (m.raise || 0) + (m["raise" + arm.slice(3)] || 0));
-    fwd = (p) => torsoFwd(rotP(p, sh, a), m);
+    const up = ballShift(arm.slice(3), (m.raise || 0) + (m["raise" + arm.slice(3)] || 0));
+    fwd = (p) => { const q = rotP(p, sh, a); return torsoFwd([q[0] + up[0], q[1] + up[1]], m); };
     if (c.hang) {                             // (opt-in: rig.json chain_hang) a chain from past the elbow (a wrist's
       // ribbon): carried as the forearm is (elbow too), drawn toward hanging back down about its root by hang of the
       // forearm's turn (c.th), its moves off where the forearm carries it (c.base), turned back to the drawing's way
-      const s = arm.slice(3), fm = { ...m, [arm]: armSway(arm, m) };
-      c.th = sg * ((m["elbow" + s] || 0) + (m.raise || 0) + (m["raise" + s] || 0) + (m.lift || 0)) + fm[arm];
+      // (opt-in "upper": it hangs from above the elbow)
+      const s = arm.slice(3), fm = { ...m, [arm]: sw, ["elbow" + s]: c.upper ? 0 : m["elbow" + s] };
+      c.th = sg * ((fm["elbow" + s] || 0) + (m.raise || 0) + (m["raise" + s] || 0) + (m.lift || 0)) + fm[arm];
       const f1 = M().elbow ? (p) => armFwd(p, s, fm) : fwd;
       c.base = new Float64Array(A.length);
       for (let i = 0; i < A.length; i += 2) c.base.set(f1([A[i], A[i + 1]]), i);
@@ -1881,6 +2437,8 @@ function chainTarget(c, m) {
   if (m.chainTurn && (c.parent === "body" || c.parent === "hips")) {   // (opt-in) its anchors turned with the chain's
     const f0 = fwd; fwd = (p) => f0([p[0] + twistDX(chainAt(m.chainTurn, p[1]), p[0]), p[1]]); }   // joints (the cloth
   for (let i = 0; i < A.length; i += 2) out.set(fwd([A[i], A[i + 1]]), i);                          // lags, follows through)
+  if (c.turn) for (let i = 0; i < A.length; i += 2) { out[i] += c.turn * m.a; if (c.base) c.base[i] += c.turn * m.a; }   // (opt-in:
+                                                                  // px its layer goes sideways as she turns all the way)
   return out;
 }
 function chainStep(m, dt, t) {
@@ -1927,6 +2485,7 @@ function frameMotion(m) {
   for (const e of Object.keys(M().earrings)) f[e] = clampAbs(sim.st[e][0] - th, L.earring);
   for (const arm of ["armR", "armL"]) f[arm] = armSway(arm, m);
   f.flare = ["R", "L"].map((s) => Math.max(0, Math.min(1, sim.flare[s][0])));        // (not in through the leg)
+  if (M().skirtWave && sim.wave) f.skirtWave = [sim.wave[0], sim.wave[1], M().skirtWave.len];
   const soft = (v, l) => l * Math.tanh(v / l);            // (easing off towards the limit, no flat stop)
   if (M().breasts) { const l = M().breasts.limit; f.breasts = [soft(sim.breasts[0], l[0]), soft(sim.breasts[2], l[1])]; }
   if (M().sleeves) { const l = M().sleeves.limit; f.sleeve = {};
@@ -1938,16 +2497,83 @@ function margin(f) {
   let hair = 0; for (const v of [...Object.values(f.hair), f.skirt]) hair = Math.max(hair, v.reduce((a, x) => a + Math.abs(x), 0));
   return Math.abs(f.lean) * M().footY + Math.abs(f.sway) * 1500 + Math.abs(M().roll0 + f.roll) * 450 + Math.abs(f.bounce)
     + hair + Math.abs(f.body) * M().bodyR + (Math.abs(f.lift || 0) + Math.abs(f.raise || 0)) * M().armReach
-    + (Math.max(Math.abs(f.raiseR || 0), Math.abs(f.raiseL || 0)) + Math.max(Math.abs(f.elbowR || 0), Math.abs(f.elbowL || 0)))
+    + (Math.max(Math.abs(f.armR || 0), Math.abs(f.armL || 0))
+      + Math.max(Math.abs(f.raiseR || 0), Math.abs(f.raiseL || 0)) + Math.max(Math.abs(f.elbowR || 0), Math.abs(f.elbowL || 0)))
       * M().armReach + (f.drop || 0)
-    + Math.max(0, ...[f.legPR, f.legPL, f.armPR, f.armPL].flatMap((v) => (v || []).map(Math.abs))) * 700
-    + Math.max(Math.abs(f.legR || 0), Math.abs(f.legL || 0)) * (M().footY - HIPS.R[1])
+    + Math.max(0, ...[f.armPR, f.armPL].flatMap((v) => (v || []).map(Math.abs))) * 700
     + Math.max(...(f.flare || [0]).map(Math.abs)) * (M().skirtY[1] - M().skirtY[0]) + 20;
 }
 
 // ---- expressions: data-driven face & hold timelines from pack.json, plus blinks -------------------------------------
-const face = { pick: null, from: -1, next: 1.5, t: 0, brow: {}, eye: [1, 1, 1, 1], name: null, since: 0 };   // eye: open R, L; iris R, L
+const face = { pick: null, from: -1, next: 1.5, t: 0, brow: {}, blend: null, eye: [1, 1, 1, 1], name: null, since: 0 };   // eye: open R, L; iris R, L
+// (export.IRIS) the irises' size, sprung: a face's iris (F.iris) is reached with a bounce, and each iris's circular mesh
+// wobbles on the way: its middle and its 4 rings each a spring (the rim a little slower: they ripple) and an oval
+// squash, rung by the size's own jumps and the eyes' darting, that rings out after. Per eye (P.expr.eyes[s].iris):
+// false (rigid, as drawn), or any of these to tune, r its radii (canon px; else its iris layer's, the largest mode-3)
+const IRIS = { hz: 3.0, damp: 0.35, rimLag: 0.12, sqHz: 5.0, sqDamp: 0.2, sqSize: 0.06, sqGaze: 0.0008, sqMax: 0.07,
+    pupilHz: 4.6, pupilDamp: 0.2, hlHz: 6.2, hlDamp: 0.16 };   // (the pupil, the highlights: their own springs)
+const iris = { rig: {}, st: {}, gz: null };
+function irisRig() {
+  iris.rig = {}; iris.st = {}; iris.gz = null;
+  for (const s of ["R", "L"]) {
+    const E = P.expr && P.expr.eyes && P.expr.eyes[s], o = E && E.iris;
+    if (!E || !E.cols || o === false) continue;
+    let L0 = null;
+    for (const L of P.layers) if (L.eye && L.eye.side === s && L.eye.mode === 3 && (!L0 || L.w * L.h > L0.w * L0.h)) L0 = L;
+    const A = L0 ? L0.eye.A : null, r = o && o.r ? o.r : A && [Math.hypot(A[0], A[2]) * L0.w / 2, Math.hypot(A[1], A[3]) * L0.h / 2];
+    if (r && r[0] > 1 && r[1] > 1) iris.rig[s] = Object.assign({}, IRIS, o || {}, { r, mesh: new Float32Array(64) });
+  }
+}
+function irisStep(dt, T, snap) {      // the springs toward iris size T, dt s on (in steps of at most 1/240 s)
+  const gv = [0, 0];
+  if (iris.gz && dt > 0) { gv[0] = (gaze.x - iris.gz[0]) / dt; gv[1] = (gaze.y - iris.gz[1]) / dt; }
+  iris.gz = [gaze.x, gaze.y];
+  for (const [s, R] of Object.entries(iris.rig)) {
+    let st = iris.st[s];
+    if (!st || snap) st = iris.st[s] = { s: [T, T, T, T, T], v: [0, 0, 0, 0, 0], q: [0, 0, 0, 0], e: [T, 0, T, 0], m6: Math.abs(T - 1) > 1e-6 ? 1 : 0 };   // (q: the oval's
+    const n = Math.min(30, Math.ceil(Math.min(dt, 0.125) * 240)), h = n ? Math.min(dt, 0.125) / n : 0;   // cos, its speed, sin, its)
+    const gs = Math.hypot(gv[0], gv[1]), w2 = 2 * Math.PI * R.sqHz;
+    for (let k = 0; k < n; k++) {
+      for (let i = 0; i < 5; i++) {
+        const w = 2 * Math.PI * R.hz * (1 - R.rimLag * i / 4);
+        st.v[i] += (w * w * (T - st.s[i]) - 2 * R.damp * w * st.v[i]) * h; st.s[i] = Math.min(2, Math.max(0.3, st.s[i] + st.v[i] * h));
+      }
+      const c = gs > 1e-3 ? R.sqGaze * gs : 0, cx = c ? (gv[0] * gv[0] - gv[1] * gv[1]) / (gs * gs) : 0, sx = c ? 2 * gv[0] * gv[1] / (gs * gs) : 0;
+      const qa = Math.max(-R.sqMax, Math.min(R.sqMax, c * cx - R.sqSize * st.v[0])), qb = Math.max(-R.sqMax, Math.min(R.sqMax, c * sx));
+      st.q[1] += (w2 * w2 * (qa - st.q[0]) - 2 * R.sqDamp * w2 * st.q[1]) * h; st.q[0] += st.q[1] * h;
+      st.q[3] += (w2 * w2 * (qb - st.q[2]) - 2 * R.sqDamp * w2 * st.q[3]) * h; st.q[2] += st.q[3] * h;
+      for (const [o, hz, dz] of [[0, R.pupilHz, R.pupilDamp], [2, R.hlHz, R.hlDamp]]) {   // the pupil (e 0, 1), the highlights (2, 3)
+        const we = 2 * Math.PI * hz;
+        st.e[o + 1] += (we * we * (T - st.e[o]) - 2 * dz * we * st.e[o + 1]) * h; st.e[o] = Math.min(2, Math.max(0.3, st.e[o] + st.e[o + 1] * h));
+      }
+    }
+    let still = Math.abs(st.q[0]) + Math.abs(st.q[1]) + Math.abs(st.q[2]) + Math.abs(st.q[3]) < 1e-5;
+    for (let i = 0; i < 5; i++) still = still && Math.abs(st.s[i] - T) < 1e-5 && Math.abs(st.v[i]) < 1e-4;
+    still = still && Math.abs(st.e[0] - T) + Math.abs(st.e[2] - T) < 1e-5 && Math.abs(st.e[1]) + Math.abs(st.e[3]) < 1e-4;
+    if (still) { st.s.fill(T); st.v.fill(0); st.q.fill(0); st.e[0] = st.e[2] = T; st.e[1] = st.e[3] = 0; }   // (settled: exactly the size, the mesh off)
+    for (let j = 0; j < 16; j++) {      // the mesh: spoke j (at 2 pi j / 16, y down), ring i's scale
+      const a = 2 * Math.PI * j / 16, ov = st.q[0] * Math.cos(2 * a) + st.q[2] * Math.sin(2 * a);
+      for (let i = 1; i <= 4; i++) R.mesh[4 * j + i - 1] = st.s[i] * (1 + ov * i / 4);
+    }
+    R.flat = still;
+    let dev = Math.abs(T - 1);           // (the canon iris: out fast while the size is off rest, back slowly;
+    for (const v of [...st.s, st.e[0], st.e[2]]) dev = Math.max(dev, Math.abs(v - 1));   // not on a glance's wobble)
+    const off = dev > 2e-3, tau = off ? 0.04 : 0.3;
+    st.m6 += ((off ? 1 : 0) - st.m6) * (1 - Math.exp(-Math.min(dt, 0.125) / tau));
+    if (!off && st.m6 < 1e-3) st.m6 = 0;
+  }
+}
 const gaze = { x: 0, y: 0, tx: 0, ty: 0, next: 0 };
+// (opt-in, motion.acting {"lead": s, "look": px, "blink": turn, "tilt": radians, "drift": share of the idle drift}) a turn
+// made as a person makes one: her eyes go first, a turn bigger than "blink" starts with one, her head tilts into it
+const act = { big: false };
+function lidAt(u) { const s = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }; return s(u / 0.05) * (1 - s((u - 0.08) / 0.09)); }   // down in 50 ms, up in 90
+function turning(t) {          // what's left of the turn she's making, or about to: over the next lead s, and all of it
+  const A = M().acting, K = M().timeline.a, tl = (t - ctl.autoT0) % M().dur;
+  if (!ctl.auto) return [ctl.aTarget - ctl.a, ctl.aTarget - ctl.a];
+  const i = K.findIndex((k) => k[0] > tl + A.lead / 4);
+  return [keyed(K, tl + A.lead) - keyed(K, tl), i > 0 ? K[i][1] - K[i - 1][1] : 0];
+}
 const hold = { pick: null };
 const SHOWCASE_FACES = [
   "Smile", "Wink", "Starry", "Laugh", "Love", "Cute", "Surprised",
@@ -1987,7 +2613,7 @@ function autoFaceTimeline() {
   return (X._autoFaceTl = list.map((name, i) => [i * step, name]));
 }
 function holdName(t) {
-  if (hold.pick || !ctl.auto) return hold.pick;
+  if (hold.pick || !ctl.auto || !ctl.autoExpr || perfOn()) return hold.pick;   // (the show poses the arms itself)
   const src = autoHoldTimeline();
   if (!src) return null;
   const dur = Math.max(10, src[src.length - 1][0] + 2.0);
@@ -2002,6 +2628,7 @@ function faceName(t) {
   const faceKeys = Object.keys((P && P.expr && P.expr.faces) || {});
   const fallback = (P.expr.faces && P.expr.faces.Neutral) ? "Neutral" : (faceKeys[0] || null);
   if (!ctl.auto) return fallback;
+  if (perfOn() && !ctl.posing) return perform(t - ctl.autoT0).face || fallback;   // (a fixed pose: as before)
   const src = autoFaceTimeline();
   if (!src) return fallback;
   const dur = Math.max(12, src[src.length - 1][0] + 2.2);
@@ -2016,15 +2643,21 @@ function flipbook(p, u) {
   if (v < 0) return { ...p, op: 0 };
   const i = Math.floor(v * B.fps), f = i < B.intro ? i : B.intro + (B.loop > 1 ? (i - B.intro) % B.loop : 0);
   const q = f % B.cols, r = Math.floor(f / B.cols), cw = 1 / B.cols, ch = 1 / B.rows;
+  if (p.headPin && p.pinStart && f < p.pinStart[4]) {
+    const left = (1 - f / p.pinStart[4]) ** 2;
+    p = { ...p, headPin: p.headPin.map((v, k) => v + left * (p.pinStart[k] - v)) };
+  }
   return { ...p, frame: [q * cw + B.pad[0], r * ch + B.pad[1], cw - 2 * B.pad[0], ch - 2 * B.pad[1]] };
 }
 // an expression piece's own motion, u s after its face came on (export.PIECE_ANIM): the piece px it samples become
 // Rot(-turn) (q - shift) / scale
-function animated(p, u) {
+function animated(p, u, hide) {
   if (p.atlas) p = flipbook(p, u);
   const A = p.anim; if (!A) return p;
   let s = 1, rot = 0, dx = 0, dy = 0, op = p.op, reveal = 1;
-  if (A.pop) { const k = Math.min(1, u / A.pop) - 1; s *= 1 + 2.70158 * k ** 3 + 1.70158 * k ** 2; }
+  // A replacement eye must cover the socket even on the frame the original eye disappears.
+  const replacesEye = /^E0[1-7]/.test(p.base) && hide.has(p.base) && hide.has("E01" + p.base.slice(-1));
+  if (A.pop && !replacesEye) { const k = Math.min(1, u / A.pop) - 1; s *= 1 + 2.70158 * k ** 3 + 1.70158 * k ** 2; }
   if (A.fade) op *= Math.min(1, u / A.fade);
   if (A.pulse) s *= 1 + A.pulse[1] * Math.abs(Math.sin(Math.PI * u / A.pulse[0]));
   if (A.spin) rot += 2 * Math.PI * u / A.spin;
@@ -2038,18 +2671,45 @@ function animated(p, u) {
            relT: [c * tx - sn * ty, sn * tx + c * ty], op, reveal };
 }
 
+// An effect (hearts, a sweat drop, gloom) fades out when its face goes, over expr.fxOut seconds (0.2; 0: at once), by its own
+// clock and under the new face's pieces; one that the new face shows as well simply runs on.
+const isEffect = (id, q, F) => q && !/^[ME]\d/.test(id) && (q.atlas || q.anim || /^F?X/.test(id)) && (/^M\d/.test(q.base) || !(F.hide || []).includes(q.base));
+function effectsGo(t, snap, F) {                 // the face has just changed to F
+  const X = P.expr, old = X.faces[face.name], out = snap ? 0 : X.fxOut ?? 0.2, now = new Set(F.add || []), ran = face.ran || {};
+  face.ran = {}; if (!out) { face.gone = null; return; }
+  for (const id of now) if (face.gone && face.gone.has(id)) face.ran[id] = face.gone.get(id).since;   // (back before it had gone)
+  for (const id of (old && old.add) || []) if (isEffect(id, X.pieces[id], old)) {
+    const since = ran[id] ?? face.since;
+    if (now.has(id)) face.ran[id] = since; else (face.gone ||= new Map()).set(id, { since, at: t });
+  }
+}
+function effectsGone(t, hide, after) {           // those still fading
+  const X = P.expr, out = X.fxOut ?? 0.2;
+  for (const [id, g] of face.gone) {
+    const q = X.pieces[id], v = 1 - (t - g.at) / out;
+    if (!(v > 0 && v <= 1) || !q || (hide.has(q.base) && !/^M\d/.test(q.base))) { face.gone.delete(id); continue; }
+    const p = animated({ id, ...q }, t - g.since, hide); (after[q.at || q.base] ||= []).unshift({ ...p, op: p.op * v * v * (3 - 2 * v) });
+  }
+}
+
 function faceAt(t, snap, vowelOverride) {       // what to hide, the pieces to draw after each layer, the layers' moves (eased)
   const X = P.expr, name = faceName(t), F = X.faces[name] || {}, hide = new Set(F.hide || []);
-  if (name !== face.name) { face.name = name; face.since = t; }
+  if (name !== face.name) { effectsGo(t, snap, F); face.name = name; face.since = t; }
   const u = snap ? 99 : t - face.since;
   let add = [...(F.add || [])];
+  const acts = !snap && !camActive() && !perfOn() && M().acting, turn = acts ? turning(t) : [0, 0];
+  if (acts) {
+    const big = Math.abs(turn[1]) > acts.blink;
+    if (big && !act.big && t - face.from > 0.5) { face.from = t; face.next = t + 2.2 + 3.5 * Math.random(); }
+    act.big = big;
+  }
   if (t >= face.next) { face.from = face.next; face.next = face.from + 2.2 + 3.5 * Math.random(); }
   let shut = false;
-  if (!snap && !camActive() && t >= face.from && t - face.from < 0.12 && X.blink && Array.isArray(X.blink.hide) && !hide.has("E05R") && !hide.has("E05L")) {
+  if (!snap && !camActive() && t >= face.from && t - face.from < (acts ? 0.17 : 0.12) && X.blink && Array.isArray(X.blink.hide) && !hide.has("E05R") && !hide.has("E05L")) {
     const drop = new Set(X.blink.drop || []);
     add = add.filter((p) => !drop.has(X.pieces[p].base)).concat(X.blink.add || []);
     for (const h of X.blink.hide) hide.add(h);
-    if (X.blink.squash) shut = true;          // (opt-in: no drawn closed eyes, the eye layers close)
+    if (X.blink.squash) shut = acts ? lidAt(t - face.from) : true;   // (opt-in: no drawn closed eyes, the eye layers close)
   }
   const Hd = (X.holds || {})[holdName(t)];
   if (Hd) { for (const h of Hd.hide) hide.add(h); add = add.concat(Hd.add); }
@@ -2065,9 +2725,11 @@ function faceAt(t, snap, vowelOverride) {       // what to hide, the pieces to d
     hide.add(m01.id);
     for (const L of P.layers) if (/^M\d/.test(L.id)) hide.add(L.id);
     if (Array.isArray(X.vowelHide)) for (const h of X.vowelHide) hide.add(h);
+    // The key mouth replaces the face's own mouth drawings; effects anchored on the mouth (FX_drool, FX_puff) stay,
+    // as they do over the face's own mouth.
     add = add.filter((pid) => {
       const pc = X.pieces && X.pieces[pid];
-      return !pc || (pc.base !== m01.id && !/^M\d/.test(pid));
+      return !pc || /^FX_/.test(pid) || (pc.base !== m01.id && !/^M\d/.test(pid));
     });
   } else if (vId && !hide.has("M01")) {
     const base = (X.pieces[vId] && X.pieces[vId].base) || "M01";
@@ -2077,27 +2739,43 @@ function faceAt(t, snap, vowelOverride) {       // what to hide, the pieces to d
     add.push(vId);
   }
   const after = {};
-  for (const p of add) (after[X.pieces[p].at || X.pieces[p].base] ||= []).push(animated({ id: p, ...X.pieces[p] }, u));
+  for (const p of add) (after[X.pieces[p].at || X.pieces[p].base] ||= []).push(animated({ id: p, ...X.pieces[p] }, face.ran && p in face.ran && !snap ? t - face.ran[p] : u, hide));
+  if (face.gone) { for (const p of add) face.gone.delete(p); effectsGone(t, hide, after); }
   if (t >= gaze.next) {                    // a glance now and then: mostly small, sometimes well to the side
     const far = Math.random() < 0.35;
     gaze.tx = (Math.random() * 2 - 1) * (far ? 7 : 2); gaze.ty = (Math.random() * 2 - 1) * (far ? 3 : 1);
     gaze.next = t + 0.7 + 2.5 * Math.random();
   }
   const kg = Math.min(1, 25 * Math.max(0, t - face.t)), still = snap || F.stare, lk = F.look;   // look (opt-in): a
-  const gTx = lk ? lk[0] : (!snap && camActive()) ? cam.gaze[0] : still ? 0 : gaze.tx;
+  const go = clampAbs(turn[0] / 0.12, 1);         // (acting: her eyes ahead of her head)
+  const gTx = lk ? lk[0] : (!snap && camActive()) ? cam.gaze[0] : (still ? 0 : gaze.tx * (1 - Math.abs(go))) + (acts ? acts.look * go : 0);
   const gTy = lk ? lk[1] : (!snap && camActive()) ? cam.gaze[1] : still ? 0 : gaze.ty;
   gaze.x += (gTx - gaze.x) * kg;                                                                // face's own glance
   gaze.y += (gTy - gaze.y) * kg;
   const want = F.move || {}, move = {}, k = snap ? 1 : Math.min(1, 14 * Math.max(0, t - face.t));
+  irisStep(Math.max(0, t - face.t), F.iris || 1, snap);
   face.t = t;
   for (const id of new Set([...Object.keys(want), ...Object.keys(face.brow)])) {
     const c = face.brow[id] || [0, 0, 0], g = want[id] || [0, 0, 0];
     move[id] = face.brow[id] = c.map((v, j) => v + (g[j] - v) * k);
   }
+  // Ease the expression's contribution like its brows. Bindings still follow this frame's joints.
+  let blend = F.blend || null;
+  if (k < 1 && (face.blend || blend)) {
+    blend = Object.create(null);
+    for (const id of new Set([...Object.keys(face.blend || {}), ...Object.keys(F.blend || {})])) {
+      const v = lerp(face.blend?.[id] || 0, F.blend?.[id] || 0, k);
+      if (Math.abs(v) > 1e-5) blend[id] = v;
+    }
+    if (!Object.keys(blend).length) blend = null;
+  }
+  face.blend = blend;
   const eo = F.eyes || [1, 1], ek = F.iris || 1;
   const eg = [!snap && camActive() ? eo[0] * cam.eyeOpen[0] : eo[0], !snap && camActive() ? eo[1] * cam.eyeOpen[1] : eo[1], ek, ek];
   face.eye = face.eye.map((v, j) => v + (eg[j] - v) * (camActive() && !snap ? Math.min(1, k * 2.5) : k));
-  return { hide, after, move, blend: F.blend || null, eyes: face.eye.slice(), gaze: snap ? lk || [0, 0] : [gaze.x, gaze.y], still: Hd ? Hd.still : [], shut,
+  if (iris.st.R) face.eye[2] = iris.st.R.s[0];       // (export.IRIS: sprung)
+  if (iris.st.L) face.eye[3] = iris.st.L.s[0];
+  return { hide, after, move, blend, eyes: face.eye.slice(), gaze: snap ? lk || [0, 0] : [gaze.x, gaze.y], still: Hd ? Hd.still : [], posed: (Hd && Hd.arms) || {}, shut,
            over: (Hd && Hd.over) || {}, useKeyMouth, kmMode, vowel: vw, snap: !!snap, faceName: name, keyMouthLayer: m01 || null };
 }
 
@@ -2109,19 +2787,26 @@ function faceAt(t, snap, vowelOverride) {       // what to hide, the pieces to d
 // a pinned iris stays as drawn, its size and place, the lid coming down over it: an iris drawn sitting on the sclera's
 // bottom line, grown and moved down with the sclera's middle, covered that line and lost its own below it
 const LID = [0.4, 0.15];
-function eyeState(e, gz = [0, 0], shut = false) {
+function eyeState(e, gz = [0, 0], shut = false, opening = ctl.eyes) {
   const out = {}, ss = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
   const eyesCfg = (P && P.expr && P.expr.eyes) || {};
   ["R", "L"].forEach((s, j) => {
     const E = eyesCfg[s];
     if (!E || !E.cols) { out[s] = { o: 1, k: 1, fade: 0, mix: 0, lo: 0, lid: 0, x0: 0, dx: 1, cols: new Float32Array(72), shut: new Float32Array(48), c: [0, 0, 0, 0] }; return; }
-    const o = e[j] * ctl.eyes * (shut ? 0.04 : 1), lid = !!E.shut && o < 1, pin = lid || !!E.pin && o < 1;
+    const o = e[j] * (Array.isArray(opening) ? opening[j] : opening) * (1 - 0.96 * shut);
+    const lid = !!E.shut && o < 1, pin = lid || !!E.pin && o < 1 || !!E.pinOpen && o > 1;   // (opt-in, P.expr.eyes[s].pinOpen) opened wider than drawn, too: no shrink, no lift (an iris layer holding the whole iris, sized per face)
     const k = (pin ? 1 : Math.min(1.12, Math.max(0.7, Math.pow(o, -0.8)))) * e[2 + j];
     const f = Math.min(E.cols.length - 1.001, Math.max(0, (E.c[0] - E.x0) / E.dx)), i = Math.floor(f);
     const bot = E.cols[i][1] + (E.cols[i + 1][1] - E.cols[i][1]) * (f - i);
     E.flat ||= new Float32Array(E.cols.flat()); E.flatS ||= new Float32Array(E.shut ? E.shut.flat() : 48);
-    const m = Math.min(1, Math.max(0, (1 - k) / 0.05, Math.hypot(gz[0], gz[1]) / 1.5));   // the iris shrunk or moved off
+    const R = iris.rig[s], st = R && iris.st[s], ko = k / e[2 + j];
+    let kmin = k;
+    if (st && !R.flat) { R.out ||= new Float32Array(64); for (let i = 0; i < 64; i++) { R.out[i] = ko * R.mesh[i]; kmin = Math.min(kmin, R.out[i]); } }
+    const m = Math.min(1, Math.max(0, (1 - kmin) / 0.05, Math.hypot(gz[0], gz[1]) / 1.5));   // the iris shrunk or moved off
     out[s] = { o, k, x0: E.x0, dx: E.dx, cols: E.flat, mix: m * m * (3 - 2 * m), shut: E.flatS, lid: E.shut ? 1 : 0,
+               iris: st && !R.flat ? R.out : null, irisR: R ? R.r : null,
+               el: st ? [st.e[0] / st.s[0], st.e[2] / st.s[0]] : null,
+               m6: Math.max(st ? st.m6 * st.m6 * (3 - 2 * st.m6) : 0, ss((1 - ko) / 0.05)),   // (or opened wider than drawn)
                lo: lid ? 1 - ss(o / LID[0]) : 0, fade: lid ? 1 - ss(o / LID[1]) : 0,
                c: [E.c[0], E.c[1], E.c[0] + gz[0], (pin ? E.c[1] : bot - o * (bot - E.c[1])) + gz[1] * Math.min(1, o)] };
   });
@@ -2325,9 +3010,459 @@ function skyMap(t) {               // this frame's arcs and footprint map, and t
 }
 
 // ---- drawing ------------------------------------------------------------------------------------------------------
+// A floating symbol follows the head roll and translation, without inheriting
+// the base artwork's yaw mesh, jaw, clip or hair simulation.
+function headPinFrame(piece, m) {
+  const [x, y, dx, dy] = piece.headPin;
+  const L = { id: "__headPin__", w: piece.w, h: piece.h, pad: 1, kind: 0, head: true, noFade: true, pitchManual: true };
+  const t = [x + dx * (m.a || 0), y + dy * (m.pitch || 0)];
+  return [L, { A: [1, 0, 0, 1], t, op: 1, wipe: 1 }];
+}
+
+// The shader applies D and F in the base layer's coordinates, even for
+// expression pieces far outside its box. Expand the piece in those units
+// without scaling its offset. Bilinear interpolation stays within this bound.
+function quadBounds(A, t, w2, h2, spread, piece) {
+  const rx = Math.abs(A[0]) * w2 + Math.abs(A[1]) * h2;
+  const ry = Math.abs(A[2]) * w2 + Math.abs(A[3]) * h2;
+  let mid = t, dx = rx * spread, dy = ry * spread;
+  if (piece) {
+    const R = inv2(piece.relA || [1, 0, 0, 1]), T = piece.relT || [0, 0];
+    const a = A[0] * R[0] + A[1] * R[2], b = A[0] * R[1] + A[1] * R[3];
+    const c = A[2] * R[0] + A[3] * R[2], d = A[2] * R[1] + A[3] * R[3];
+    mid = [t[0] - a * T[0] - b * T[1], t[1] - c * T[0] - d * T[1]];
+    dx = (Math.abs(a) * piece.w + Math.abs(b) * piece.h) / 2 + rx * (spread - 1);
+    dy = (Math.abs(c) * piece.w + Math.abs(d) * piece.h) / 2 + ry * (spread - 1);
+  }
+  return [mid[0] - dx, mid[1] - dy, mid[0] + dx, mid[1] + dy, mid];
+}
+function legSide(id) { return /R(?:_in|_back)?$/.test(id) ? "R" : "L"; }
+function legCamera(hip, shin) {
+  // A full 0.45 radian step makes the forward shoe about 11% larger.
+  // Use the same lens at every drawing resolution, including short-legged rigs.
+  return shin?.[1] > hip ? 4.5 * (shin[1] - hip) : 4000;
+}
+// Project the thigh, shin and rigid foot as in legPitch, then swing around the hip.
+// Each section projects straight edges, so its four corners bound all its pixels.
+function legBounds(box, [hx, hy], joints, pitch, angle, cx, cy, distance) {
+  if (!angle && !pitch[0] && !pitch[1]) return box;
+  const [left, top, right, bottom] = box, [knee, ankle] = joints || [bottom, bottom];
+  const [t, s] = pitch, co = Math.cos(angle), si = Math.sin(angle);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const y of [top, knee, ankle, bottom]) {
+    if (y < top || y > bottom) continue;
+    const a = Math.min(y, knee) - hy, b = Math.max(0, Math.min(y, ankle) - knee);
+    const depth = a * Math.sin(t) + b * Math.sin(s);
+    const scale = distance / (distance - depth);
+    const down = a * Math.cos(t) + b * Math.cos(s) + Math.max(0, y - ankle);
+    const dy = cy + (hy - cy + down) * scale - hy;
+    for (const x of [left, right]) {
+      const dx = cx + (x - cx) * scale - hx;
+      const X = hx + co * dx - si * dy, Y = hy + si * dx + co * dy;
+      x0 = Math.min(x0, X); x1 = Math.max(x1, X);
+      y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+    }
+  }
+  return [x0, y0, x1, y1];
+}
+
+// A skirt blends the two thigh angles across the front. Bound every angle
+// by the nearer knee's magnification and the largest foreshortening.
+function skirtBounds(box, pitch, cx, hip, knee, distance) {
+  const th = Math.max(...pitch), thigh = knee - hip;
+  if (th <= 0 || thigh <= 0 || box[3] <= hip) return box;
+  const [left, top, right, bottom] = box;
+  const growth = distance / (distance - thigh * Math.sin(th)) - 1;
+  return [left + Math.min(0, left - cx) * growth, top - thigh * (1 - Math.cos(th)),
+    right + Math.max(0, right - cx) * growth, bottom + (bottom - hip) * growth];
+}
 function inv2(A) { const d = A[0] * A[3] - A[1] * A[2]; return [A[3] / d, -A[1] / d, -A[2] / d, A[0] / d]; }
 let lastView = [0, 0, 1, 1];     // the canon px the canvas shows (the pointer's puppet reads it)
+// ---- (opt-in, motion.cloth) a cape as cloth (owner, 2026-12-10, of Vermilia's: "You're free to make it into some kind of
+// cloth simulation too, as long as it looks 2d still"). A grid over its layers' paint (cell px, the paint grown by dilate
+// cells) is pinned at the collar (rows above collar) and on the arms that carry it (arms; within r of the joint, elbow and
+// hand), hangs under gravity, and its edges don't stretch. It is solved from rest every frame for a fixed number of
+// passes and drawn moved by its move off that same solve at rest: the rest pose is the drawing exactly, a fixed pose is
+// repeatable, and nothing carries over from frame to frame. Past the elbow it lets go of the forearm as the elbow bends
+// (release: from, to), to hang from the elbow (the forearm comes out in front of it: motion.bentOver). The moved mesh is
+// rasterised into a float texture as each point's rest place, which the layers read (clothBack): nothing is solved back
+// per pixel, so no point is left behind where a solve back failed (capeLift's hang: the hem's tip, stuck at rest)
+function clothIndices(tri, big, collarOnTop = false) {
+  const indices = big ? Uint32Array.from(tri) : Uint16Array.from(tri);
+  // The grid runs from collar to hem. Reverse just the draw order for cloth that folds over itself.
+  if (collarOnTop) {
+    for (let i = 0, j = tri.length - 3; i < tri.length; i += 3, j -= 3) {
+      indices[i] = tri[j]; indices[i + 1] = tri[j + 1]; indices[i + 2] = tri[j + 2];
+    }
+  }
+  return indices;
+}
+
+const CLOTH_VS = `#version 300 es
+in vec2 aPos; in vec2 aRest; uniform vec4 uCB; out vec2 vRest;
+void main() { vRest = aRest; gl_Position = vec4((aPos - uCB.xy) * uCB.zw * 2.0 - 1.0, 0.0, 1.0); }`;
+const CLOTH_FS = `#version 300 es
+precision highp float; in vec2 vRest; out vec4 oRest;
+void main() { oRest = vec4(vRest, 0.0, 1.0); }`;
+const CLOTH_TW = 1024, CLOTH_TH = 1536, CLOTH_MARGIN = 300;   // (its texture; the layer's box let out past it by the moves after)
+let CLOTH = [], clothOf = {}, clothProg = null, clothCB = null;
+function clothInit(ims) {
+  CLOTH = []; clothOf = {};
+  const MM = M(); if (!MM.cloth) return;
+  if (!gl.getExtension("EXT_color_buffer_float")) { console.warn("motion.cloth: no float render targets here, no cloth"); return; }
+  if (!clothProg) {
+    clothProg = gl.createProgram();
+    gl.attachShader(clothProg, compile(gl.VERTEX_SHADER, CLOTH_VS)); gl.attachShader(clothProg, compile(gl.FRAGMENT_SHADER, CLOTH_FS));
+    gl.bindAttribLocation(clothProg, 0, "aPos"); gl.bindAttribLocation(clothProg, 1, "aRest"); gl.linkProgram(clothProg);
+    if (!gl.getProgramParameter(clothProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(clothProg));
+    clothCB = gl.getUniformLocation(clothProg, "uCB");
+  }
+  const key = keyAt(0);
+  for (const [name, cfg] of Object.entries(MM.cloth)) {
+    const C = clothBuild(name, cfg, key, ims); if (!C) continue;
+    CLOTH.push(C); for (const id of C.ids) clothOf[id] = C;
+  }
+  gl.bindVertexArray(quadVao); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+function clothBuild(name, cfg, key, ims) {
+  const MM = M(), cell = cfg.cell || 64, dil = cfg.dilate ?? 2;
+  const place = (cfg.layers || []).map((id) => [id, P.layers.findIndex((L) => L.id === id)]).filter(([id, i]) => i >= 0 && ims[id])
+    .map(([id, i]) => ({ id, A: key.layers[i].A, t: key.layers[i].t, w2: P.layers[i].w / 2, h2: P.layers[i].h / 2 }));
+  if (!place.length) return null;
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+  for (const q of place) for (const [cx, cy] of [[-q.w2, -q.h2], [q.w2, -q.h2], [q.w2, q.h2], [-q.w2, q.h2]]) {
+    const x = q.A[0] * cx + q.A[1] * cy + q.t[0], y = q.A[2] * cx + q.A[3] * cy + q.t[1];
+    bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y);
+  }
+  const sc = 1 / 8, aw = Math.ceil((bx1 - bx0) * sc) + 1, ah = Math.ceil((by1 - by0) * sc) + 1;   // (the paint, an eighth)
+  const cv = new OffscreenCanvas(aw, ah), cx = cv.getContext("2d");
+  for (const q of place) {
+    cx.setTransform(q.A[0] * sc, q.A[2] * sc, q.A[1] * sc, q.A[3] * sc,
+      (q.t[0] - q.A[0] * q.w2 - q.A[1] * q.h2 - bx0) * sc, (q.t[1] - q.A[2] * q.w2 - q.A[3] * q.h2 - by0) * sc);
+    cx.drawImage(ims[q.id], 0, 0);
+  }
+  const alpha = cx.getImageData(0, 0, aw, ah).data;
+  const gx0 = bx0 - dil * cell, gy0 = by0 - dil * cell;
+  const ncx = Math.ceil((bx1 - bx0) / cell) + 2 * dil + 1, ncy = Math.ceil((by1 - by0) / cell) + 2 * dil + 1;
+  let occ = new Uint8Array(ncx * ncy);
+  for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) if (alpha[4 * (y * aw + x) + 3] > 8)
+    occ[Math.floor((by0 + y / sc - gy0) / cell) * ncx + Math.floor((bx0 + x / sc - gx0) / cell)] = 1;
+  const occ0 = Uint8Array.from(occ);   // (the paint's own cells, before they're grown: "shoulder" turns only those)
+  for (let d = 0; d < dil; d++) {
+    const o = Uint8Array.from(occ);
+    for (let j = 0; j < ncy; j++) for (let i = 0; i < ncx; i++) if (occ[j * ncx + i])
+      for (let b = Math.max(0, j - 1); b <= Math.min(ncy - 1, j + 1); b++)
+        for (let a = Math.max(0, i - 1); a <= Math.min(ncx - 1, i + 1); a++) o[b * ncx + a] = 1;
+    occ = o;
+  }
+  const NX = ncx + 1, NY = ncy + 1, nid = new Int32Array(NX * NY).fill(-1), rest = [];
+  const cellOn = (i, j) => i >= 0 && j >= 0 && i < ncx && j < ncy && occ[j * ncx + i] === 1;
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++)
+    if (cellOn(i - 1, j - 1) || cellOn(i, j - 1) || cellOn(i - 1, j) || cellOn(i, j)) { nid[j * NX + i] = rest.length / 2; rest.push(gx0 + i * cell, gy0 + j * cell); }
+  const N = rest.length / 2, at = (i, j) => (i >= 0 && j >= 0 && i < NX && j < NY ? nid[j * NX + i] : -1);
+  const tri = [], E = [], seen = new Set();
+  const edge = (a, b, k) => { if (a < 0 || b < 0) return; const s = Math.min(a, b) * N + Math.max(a, b);
+    if (!seen.has(s)) { seen.add(s); E.push(a, b, k); } };
+  for (let j = 0; j < ncy; j++) for (let i = 0; i < ncx; i++) if (cellOn(i, j)) {   // (each cell's sides and diagonals)
+    const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
+    tri.push(a, b, d, a, d, c);   // (down it, its hanging way, it doesn't stretch: see V; across and on the diagonals, as
+    edge(a, b, 2); edge(c, d, 2); edge(a, d, 2); edge(b, c, 2);   // its folds would show it, it gives)
+  }
+  const V = [];                   // (each node to the one below it, top down: each pass hangs them in one sweep, follow
+  for (let j = 0; j + 1 < NY; j++) for (let i = 0; i < NX; i++) {   // the leader, so no stretch is left to pile up)
+    const a = at(i, j), c = at(i, j + 1);
+    if (a >= 0 && c >= 0 && (cellOn(i - 1, j) || cellOn(i, j))) V.push(a, c);
+  }
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {   // (and across two cells, softly: it stays smooth, as drawn)
+    if (cellOn(i, j) && cellOn(i + 1, j)) edge(at(i, j), at(i + 2, j), 1);
+    if (cellOn(i, j) && cellOn(i, j + 1)) edge(at(i, j), at(i, j + 2), 1);
+  }
+  const A0 = new Float64Array(tri.length / 3);   // (each triangle's area as drawn, signed)
+  for (let t = 0; t < A0.length; t++) { const a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2];
+    A0[t] = 0.5 * ((rest[2 * b] - rest[2 * a]) * (rest[2 * c + 1] - rest[2 * a + 1]) - (rest[2 * c] - rest[2 * a]) * (rest[2 * b + 1] - rest[2 * a + 1])); }
+  const L0 = new Float64Array(E.length / 3);
+  for (let e = 0; e < L0.length; e++) { const a = E[3 * e], b = E[3 * e + 1]; L0[e] = Math.hypot(rest[2 * b] - rest[2 * a], rest[2 * b + 1] - rest[2 * a + 1]); }
+  const kind = new Int8Array(N), arm = new Int8Array(N), tA = new Float32Array(N), pw = new Float32Array(N), arms = cfg.arms ?? "RL";
+  const r = cfg.r ?? 140, fade = cfg.fade ?? 0;   // (carried whole within r of the arm, letting go over fade past it)
+  const seg = (p, a, b) => { const ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / l2));
+    return [Math.hypot(p[0] - a[0] - t * ux, p[1] - a[1] - t * uy), t]; };
+  ["R", "L"].forEach((s, si) => {
+    const sh = MM.shoulder["arm" + s], sf = MM.seam["arm" + s], J = [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]];
+    const El = MM.elbow["arm" + s], Ha = MM.hand["arm" + s];
+    for (let n = 0; n < N; n++) {   // (from its shoulder's top: the cape over it eases as the sleeve's top does)
+      const p = [rest[2 * n], rest[2 * n + 1]], [d0] = seg(p, sh, J), [d1, t1] = seg(p, J, El), [d2, t2] = seg(p, El, Ha);
+      const d = Math.min(d0, d1, d2); if (d > r + fade) continue;
+      const w = d <= r ? 1 : 1 - ((d - r) / fade) ** 2 * (3 - 2 * (d - r) / fade);
+      if (arms.includes(s)) { if (w > pw[n]) { kind[n] = 2; arm[n] = si; pw[n] = w; tA[n] = d0 < Math.min(d1, d2) ? 0 : d1 <= d2 ? t1 : 1 + t2; } }
+      else if (!kind[n] && d <= r) kind[n] = 1;   // (carried by that arm, as far down it: elbow 1, hand 2; else held)
+    }
+  });
+  const UB = MM.unbend || {}, mir = new Float64Array(2 * N).fill(NaN);   // (an arm drawn bent that its raise straightens:
+  ["R", "L"].forEach((s, si) => {   // the cloth outside the bend would come up over the forearm as it opens, so it goes
+    if (!UB["arm" + s]) return;     // to its mirror in the forearm as drawn, under it, as the arm straightens)
+    const El = MM.elbow["arm" + s], Ha = MM.hand["arm" + s], Sh = MM.shoulder["arm" + s];
+    const fx = Ha[0] - El[0], fy = Ha[1] - El[1], l2 = fx * fx + fy * fy;
+    const side = (px, py) => Math.sign(fx * (py - El[1]) - fy * (px - El[0])), inner = side(Sh[0], Sh[1]);
+    for (let n = 0; n < N; n++) {
+      const px = rest[2 * n], py = rest[2 * n + 1];
+      if (kind[n] !== 2 || arm[n] !== si || tA[n] <= 1 || side(px, py) === inner) continue;
+      const t = ((px - El[0]) * fx + (py - El[1]) * fy) / l2;
+      mir[2 * n] = 2 * (El[0] + t * fx) - px; mir[2 * n + 1] = 2 * (El[1] + t * fy) - py;
+    }
+  });
+  const collar = cfg.collar ?? -Infinity;
+  for (let n = 0; n < N; n++) if (!kind[n] && rest[2 * n + 1] < collar) kind[n] = 1;
+  let xk = null, xr = null;               // (opt-in "shoulder": [reach, down]: the cloth over the shoulder turns on with the
+  if (cfg.shoulder) {                     // raise past the sleeve's own ease, round the way the arm sweeps up (clothArmFwd),
+    const tc = cfg.shoulder[1] ?? 0.5; xk = new Float32Array(N); xr = new Float64Array(2 * N);   // each node as far as it
+    const on0 = (i, j) => i >= 0 && j >= 0 && i < ncx && j < ncy && occ0[j * ncx + i] === 1;   // is carried, and only at
+    const src = new Int32Array(N).fill(-1), q = [];                 // the arm's shoulder end, gone by `down` of the upper
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {     // arm: a capelet's drawn shoulder runs on into the
+      const n = nid[j * NX + i];                                    // raised arm, no hump and dip. Its bare margin (the
+      if (n >= 0 && (on0(i - 1, j - 1) || on0(i, j - 1) || on0(i - 1, j) || on0(i, j))) { src[n] = n; q.push(i, j); }   // paint
+    }                                                               // grown by dilate cells) takes the turn of the paint
+    for (let h = 0; h < q.length; h += 2) {                         // nearest it, so it goes with the paint's edge: turned
+      const i = q[h], j = q[h + 1], n = nid[j * NX + i];            // on its own, or not at all, it sheared against it and
+      for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {   // folded over it, a sawtooth (Vermilia)
+        const m = at(a, b); if (m >= 0 && src[m] < 0) { src[m] = src[n]; q.push(a, b); }
+      }
+    }
+    for (let n = 0; n < N; n++) {
+      const r = src[n] >= 0 ? src[n] : n; xr[2 * n] = rest[2 * r]; xr[2 * n + 1] = rest[2 * r + 1];
+      if (kind[n] !== 2 || kind[r] !== 2) continue;
+      const t = Math.max(0, Math.min(1, tA[r] / tc)); xk[n] = pw[r] * (1 - t * t * (3 - 2 * t));
+    }
+  }
+  const C = { name, cfg, ids: place.map((q) => q.id), N, rest: Float64Array.from(rest), E: Int32Array.from(E), L0, kind, arm, tA, pw, mir, xk, xr,
+    V: Int32Array.from(V), LV: cell,
+    x: new Float64Array(2 * N), T: new Float64Array(2 * N), W: new Float32Array(N), eq: new Float64Array(2 * N),
+    disp: new Float32Array(2 * N), nTri: tri.length, tri: Uint32Array.from(tri), A0, active: false, box: [0, 0, 1], bb: [0, 0, 0, 0] };
+  C.eq.set(C.rest); clothSolve(C, { lift: 0, raise: 0 }, [1, 1], C.eq, 600);   // (the solve at rest, settled: what each
+                                                                                    // move is taken off, and where it starts)
+  C.vao = gl.createVertexArray(); gl.bindVertexArray(C.vao);
+  C.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, C.vbo); gl.bufferData(gl.ARRAY_BUFFER, C.disp.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const rb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, rb); gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from(rest), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  C.big = N > 65535; gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, clothIndices(tri, C.big, cfg.collarOnTop), gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  C.tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, C.tex);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, CLOTH_TW, CLOTH_TH);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+    gl.texParameteri(gl.TEXTURE_2D, k, v);
+  C.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, C.fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, C.tex, 0);
+  gl.activeTexture(gl.TEXTURE0);
+  return C;
+}
+window.__cloth = () => CLOTH.map((C) => ({ name: C.name, active: C.active, rest: Array.from(C.rest), disp: Array.from(C.disp),
+  kind: Array.from(C.kind), tri: Array.from(C.tri), x: Array.from(C.x), eq: Array.from(C.eq), E: Array.from(C.E), W: Array.from(C.W), V: Array.from(C.V),
+  box: C.box, bb: C.bb }));   // (for checks: each cloth's mesh as last drawn)
+function clothArmFwd(p, s, tA, f, rw, xt) {   // a point the arm carries, where the raise (its ease round the joint, as the
+  const MM = M(), arm = "arm" + s, sg = s === "L" ? 1 : -1, sh = MM.shoulder[arm], sf = MM.seam[arm];   // shader's), the
+  const J = [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]], El = MM.elbow[arm], e = f["elbow" + s] || 0;   // elbow past it,
+  let q = p;                                                                                       // the swing and Lift
+  if (tA > 1 && e) { const ax = [El[0] - J[0], El[1] - J[1]], n = 20 * Math.sign(-sg * e) / Math.hypot(ax[0], ax[1]);   // arms
+    q = rotP(q, [El[0] - n * ax[1], El[1] + n * ax[0]], sg * e); }                               // put it (armFwd's, her
+  const R = (f.raise || 0) + (f["raise" + s] || 0);                                                // torso's moves left to
+  if (R) {                                                                                         // the layer's draw)
+    const dx = p[0] - J[0], dy = p[1] - J[1], c = (dx * sf[0] + dy * sf[1]) / Math.max(Math.hypot(dx, dy), 1e-3);
+    const ang = Math.acos(Math.max(-1, Math.min(1, c))), u = Math.max(0, Math.min(1, (ang - 0.3) / (rw - 0.3)));
+    let w = 1 - u * u * (3 - 2 * u);
+    if (xt && xt[1] > 0) {   // (cloth "shoulder", xt = [reach, share, x, y]: a wider window, its angle taken from the arm
+      const ex = xt[2] - J[0], ey = xt[3] - J[1];   // round its outer side, over the top, the chest side last (so a brooch
+      const ea = Math.acos(Math.max(-1, Math.min(1, (ex * sf[0] + ey * sf[1]) / Math.max(Math.hypot(ex, ey), 1e-3))));   // there
+      const phi = Math.sign(sf[0] * ey - sf[1] * ex) === -sg ? ea : 2 * Math.PI - ea;   // stays put), at x, y: the paint
+      const v = Math.max(0, Math.min(1, (phi - 0.3) / (xt[0] - 0.3))), e = Math.max(0, Math.min(1, (ea - 0.3) / (rw - 0.3)));   // this
+      w += Math.max(0, 1 - v * v * (3 - 2 * v) - (1 - e * e * (3 - 2 * e))) * xt[1];   // node turns with, the extra over its
+    }                                                                                   // ease there)
+    q = rotP(q, J, sg * R * w);
+  }
+  return rotP(q, sh, (f[arm] || 0) + sg * (f.lift || 0));
+}
+function clothSolve(C, f, rw, x, passes) {   // pinned where the collar and the carrying arms put it, hung, kept from
+                                             // stretching, for that many passes from x as it is
+  const { N, rest: R, T, W, E, L0, kind, cfg } = C, g = cfg.gravity ?? 10, sb = cfg.bend ?? 0.15;
+  const sx = cfg.across ?? 1;                // (across: how hard its width holds, 0..1)
+  const { tri, A0 } = C, nT = A0.length, area = cfg.area ?? 0.5;
+  const [r0, r1] = cfg.release || [0.15, 0.6];
+  let moved = 0;
+  for (let n = 0; n < N; n++) {
+    if (kind[n] === 2) {
+      const s = C.arm[n] ? "L" : "R";
+      const xt = C.xk ? [cfg.shoulder[0], C.xk[n], C.xr[2 * n], C.xr[2 * n + 1]] : undefined;
+      let q = clothArmFwd([R[2 * n], R[2 * n + 1]], s, C.tA[n], f, rw[C.arm[n]], xt);
+      const ub = !isNaN(C.mir[2 * n]) && M().unbend["arm" + s];   // (outside a drawn bend: under the forearm as it opens)
+      if (ub) {
+        const k = Math.min(1, Math.abs(unbendAt(s, (f.raise || 0) + (f["raise" + s] || 0)) / ub.elbow));
+        if (k > 0) { const m = clothArmFwd([C.mir[2 * n], C.mir[2 * n + 1]], s, C.tA[n], f, rw[C.arm[n]], xt); q = [q[0] + k * (m[0] - q[0]), q[1] + k * (m[1] - q[1])]; }
+      }
+      T[2 * n] = q[0]; T[2 * n + 1] = q[1]; moved = Math.max(moved, Math.abs(q[0] - R[2 * n]), Math.abs(q[1] - R[2 * n + 1]));
+      const u = Math.max(0, Math.min(1, (Math.abs(f["elbowDrawn" + s] ?? f["elbow" + s] ?? 0) - r0) / (r1 - r0)));
+      const grip = (cfg.forearm?.[s] ?? 1) * (1 - u * u * (3 - 2 * u));   // an arm drawn bent can carry less of the cape
+      W[n] = C.pw[n] * (C.tA[n] > (cfg.releaseAt ?? 1) ? grip : 1);   // (releaseAt: from this far down
+                                                       // the arm, elbow 1; less, the cloth over the elbow too: a capelet
+                                                       // over it slips off as it bends, and the forearm comes out from
+                                                       // under its edge)
+    } else { T[2 * n] = R[2 * n]; T[2 * n + 1] = R[2 * n + 1]; W[n] = kind[n] === 1 ? 1 : 0; }
+  }
+  if (x !== C.eq && moved < 0.05) return false;     // (at rest: the drawing itself)
+  const nE = L0.length;
+  const { V, LV } = C, hang = () => {       // (follow the leader down each column: the lower one to the upper, or the
+    for (let k = 0; k < V.length; k += 2) {  // upper to the lower one where that is held)
+      const u = V[k], l = V[k + 1], dx = x[2 * l] - x[2 * u], dy = x[2 * l + 1] - x[2 * u + 1], len = Math.hypot(dx, dy);
+      if (len <= LV) continue;
+      const wl = 1 - W[l], wu = 1 - W[u], q = LV / len;
+      if (wl > 0) { x[2 * l] += wl * (x[2 * u] + dx * q - x[2 * l]); x[2 * l + 1] += wl * (x[2 * u + 1] + dy * q - x[2 * l + 1]); }
+      else if (wu > 0) { x[2 * u] = x[2 * l] - dx * q; x[2 * u + 1] = x[2 * l + 1] - dy * q; }
+    }
+  };
+  for (let it = 0; it < passes; it++) {
+    for (let n = 0; n < N; n++) if (W[n] < 1) x[2 * n + 1] += g * (1 - W[n]);
+    hang();
+    for (let k = 0; k < nE; k++) {
+      const e = it & 1 ? nE - 1 - k : k, a = E[3 * e], b = E[3 * e + 1], kd = E[3 * e + 2];
+      const dx = x[2 * b] - x[2 * a], dy = x[2 * b + 1] - x[2 * a + 1], l = Math.sqrt(dx * dx + dy * dy);
+      if (l < 1e-9 || (kd !== 1 && l <= L0[e])) continue;
+      const wa = 1 - W[a], wb = 1 - W[b], ws = wa + wb; if (ws <= 0) continue;
+      const c = (kd === 1 ? sb : kd === 2 ? sx : 1) * (l - L0[e]) / l / ws;
+      x[2 * a] += wa * c * dx; x[2 * a + 1] += wa * c * dy; x[2 * b] -= wb * c * dx; x[2 * b + 1] -= wb * c * dy;
+    }
+    for (let t = 0; t < nT; t++) {          // (none of it folds over: a 2D cloth, each triangle kept to at least
+      const a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2], s0 = Math.sign(A0[t]), am = area * Math.abs(A0[t]);   // area of
+      const ax = x[2 * a], ay = x[2 * a + 1], bx = x[2 * b], by = x[2 * b + 1], cx = x[2 * c], cy = x[2 * c + 1];      // its own)
+      const As = s0 * 0.5 * ((bx - ax) * (cy - ay) - (cx - ax) * (by - ay));
+      if (As >= am) continue;
+      const g0 = 0.5 * (by - cy), g1 = 0.5 * (cx - bx), g2 = 0.5 * (cy - ay), g3 = 0.5 * (ax - cx), g4 = 0.5 * (ay - by), g5 = 0.5 * (bx - ax);
+      const wa = 1 - W[a], wb = 1 - W[b], wc = 1 - W[c];
+      const den = wa * (g0 * g0 + g1 * g1) + wb * (g2 * g2 + g3 * g3) + wc * (g4 * g4 + g5 * g5);
+      if (den < 1e-9) continue;
+      const l = s0 * (am - As) / den;
+      x[2 * a] += wa * l * g0; x[2 * a + 1] += wa * l * g1; x[2 * b] += wb * l * g2; x[2 * b + 1] += wb * l * g3;
+      x[2 * c] += wc * l * g4; x[2 * c + 1] += wc * l * g5;
+    }
+    for (let n = 0; n < N; n++) if (W[n] > 0) { x[2 * n] += (T[2 * n] - x[2 * n]) * W[n]; x[2 * n + 1] += (T[2 * n + 1] - x[2 * n + 1]) * W[n]; }
+  }
+  hang();
+  return true;
+}
+function clothFrame(f, rise) {            // solve each cloth for this frame and rasterise it (draw's GL state put back)
+  const MM = M(), rw = ["R", "L"].map((s, i) => {
+    const sh = MM.shoulder["arm" + s], sf = MM.seam["arm" + s], j = [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]];
+    const top = [rise[4 * i] - j[0], rise[4 * i + 1] - j[1]];
+    return Math.min(2.8, Math.acos((sf[0] * top[0] + sf[1] * top[1]) / Math.hypot(top[0], top[1])));
+  });
+  const fb0 = gl.getParameter(gl.FRAMEBUFFER_BINDING), vp = gl.getParameter(gl.VIEWPORT), bl = gl.isEnabled(gl.BLEND);
+  let drew = false;
+  for (const C of CLOTH) {
+    const warm = !ctl.posing && C.active;   // (live, it goes on from last frame's, a few passes a frame; a fixed pose
+    if (!warm) C.x.set(C.eq);               // solves from the settled rest, all of its passes: the same every time)
+    C.active = clothSolve(C, f, rw, C.x, warm ? C.cfg.livePasses ?? 20 : C.cfg.passes ?? 120);
+    if (!C.active) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let n = 0; n < C.N; n++) {
+      const x = C.rest[2 * n] + C.x[2 * n] - C.eq[2 * n], y = C.rest[2 * n + 1] + C.x[2 * n + 1] - C.eq[2 * n + 1];
+      C.disp[2 * n] = x; C.disp[2 * n + 1] = y;
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    const s = Math.min(0.5, CLOTH_TW / (x1 - x0 + 8), CLOTH_TH / (y1 - y0 + 8));
+    C.bb = [x0, y0, x1, y1]; C.box = [x0 - 4, y0 - 4, s];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, C.fb); gl.viewport(0, 0, CLOTH_TW, CLOTH_TH);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.BLEND);
+    gl.useProgram(clothProg); gl.uniform4f(clothCB, C.box[0], C.box[1], s / CLOTH_TW, s / CLOTH_TH);
+    gl.bindVertexArray(C.vao); gl.bindBuffer(gl.ARRAY_BUFFER, C.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, C.disp);
+    gl.drawElements(gl.TRIANGLES, C.nTri, C.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+    drew = true;
+  }
+  if (drew) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb0); gl.viewport(vp[0], vp[1], vp[2], vp[3]); if (bl) gl.enable(gl.BLEND);
+    gl.useProgram(prog); gl.bindVertexArray(quadVao);
+  }
+}
+
+// (opt-in, motion.unbend {"armL": {"from", "to", "elbow"}}) an arm drawn bent (Vermilia's hand on her hip) straightens as
+// it's raised: its elbow plus `elbow` by the smoothstep of its raise from..to, so at rest it's as drawn
+function unbendAt(s, raise) {   // (what an arm's unbend adds to its elbow at this raise of it: 0 with none)
+  const u = M().unbend && M().unbend["arm" + s];
+  if (!u) return 0;
+  const t = Math.max(0, Math.min(1, (raise - u.from) / (u.to - u.from)));
+  return u.elbow * t * t * (3 - 2 * t);
+}
+// Ease inward flexion after accounting for the bend already drawn into the arm.
+function limitElbow(angle, close) {
+  if (!close || angle >= -close[0]) return angle;
+  const span = close[1] - close[0];
+  if (!(close[0] >= 0 && span > 0 && Number.isFinite(span))) return angle;
+  return -close[0] - span * Math.tanh((-angle - close[0]) / span);
+}
+function unbent(f) {
+  const UB = M().unbend;
+  if (!UB) return f;
+  const g = Object.assign({}, f);
+  for (const s of ["R", "L"]) {
+    const ub = UB["arm" + s];
+    if (!ub) continue;
+    const bend = f["elbow" + s] || 0;
+    const opening = unbendAt(s, (f.raise || 0) + (f["raise" + s] || 0));
+    const elbow = limitElbow(bend + opening, ub.close);
+    g["elbow" + s] = elbow;
+    g["elbowDrawn" + s] = elbow === bend + opening ? bend : elbow - opening;
+  }
+  return g;
+}
+
+// The drawing and the cloth need the same shoulder and elbow, including a held prop's
+// locked arm. Live controls ease into a hold's pose in drive(). A fixed pose goes straight there.
+function armFrame(f, still, posed) {
+  if (still?.length) {
+    f = { ...f, lift: 0, raise: 0 };
+    for (const arm of still) {
+      const s = arm.slice(3);
+      f[arm] = 0; f["armP" + s] = [0, 0];
+      if (!posed?.[s]) f["raise" + s] = f["elbow" + s] = 0;
+    }
+  }
+  if (ctl.posing && posed) {
+    for (const s in posed) [f["raise" + s], f["elbow" + s]] = posed[s];
+  }
+  return unbent(f);
+}
+
+// (opt-in, samples[].joints {arm: {"shoulder", "elbow", "hand", "joint", "root": [x, y]}}) her arms' joints go round with
+// her body: this turn's put in motion's own, so every raise, bend, grip and spring turns about where they are drawn
+function turnJoints(a) {
+  const S = P.samples, m = P.motion; if (!S[0].joints) return;
+  const G = m.shoulderLift || {}, at = { shoulder: m.shoulder, elbow: m.elbow, hand: m.hand, joint: G.joint, root: G.root };
+  const rest = P.jointsAtRest ||= structuredClone({ ...at, seam: m.seam, wrist: m.wrist?.at });
+  const n = S.length - 1, k = Math.max(0, Math.min(n - 1e-6, (a + 1) / 2 * n)), i = Math.floor(k);
+  for (const arm of ["armR", "armL"]) {
+    const j0 = S[i].joints[arm], j1 = (S[i + 1] || S[i]).joints[arm];
+    for (const q of Object.keys(at)) if (at[q]) at[q][arm] = lerpArr(j0[q], j1[q], k - i);
+    const way = (o) => Math.atan2(o.elbow[arm][1] - o.shoulder[arm][1], o.elbow[arm][0] - o.shoulder[arm][0]);
+    m.seam[arm] = [...rotP(rest.seam[arm], [0, 0], way(at) - way(rest)), ...rest.seam[arm].slice(2)];
+    if (rest.wrist) m.wrist.at[arm] = rest.wrist[arm].map((v, x) => v + at.hand[arm][x] - rest.hand[arm][x]);
+  }
+}
+// (opt-in, motion.shoulderLift {"joint", "root": {arm: [x, y]}, "turn": radians, "raise": [from, to], "layers": {torso
+// layer: [share of the collarbone's turn, of the arm's, rows it runs out over]}}) her collarbone's turn at a raise, signed as
+// rotP's, and how far it takes the ball of her shoulder
+function collarTurn(s, raise) {
+  const G = M().shoulderLift; if (!G) return 0;
+  const x = Math.max(0, Math.min(1, (raise - G.raise[0]) / (G.raise[1] - G.raise[0])));
+  return (s === "L" ? 1 : -1) * G.turn * x * x * (3 - 2 * x);
+}
+function ballOf(s) { const arm = "arm" + s, sh = M().shoulder[arm], sf = M().seam[arm]; return M().shoulderLift?.joint[arm] || [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]]; }
+function ballShift(s, raise) {
+  const c = collarTurn(s, raise); if (!c) return [0, 0];
+  const J = ballOf(s), q = rotP(J, M().shoulderLift.root["arm" + s], c); return [q[0] - J[0], q[1] - J[1]];
+}
 function draw(f) {
+  turnJoints(f.a);
+  const fc = f.face || faceAt(0, true);
+  f = armFrame(f, fc.still, fc.posed);
+  if (ctl.posing) settleChains(f);
   const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
   const [vx0, vy0, vx1, vy1] = VIEWS[view];
   const s = Math.min(W / (vx1 - vx0), H / (vy1 - vy0));            // fit the view, centred
@@ -2339,15 +3474,19 @@ function draw(f) {
   gl.useProgram(prog);
   if (quadVao) gl.bindVertexArray(quadVao);
   gl.uniform4f(U.uView, ...vw);
+  gl.uniform2f(U.uCanvas, W, H);
   gl.uniform1f(U.uLean, f.lean); gl.uniform1f(U.uBounce, f.bounce); gl.uniform1f(U.uSway, f.sway); gl.uniform1f(U.uBreath, f.breath);
   gl.uniform1f(U.uBody, f.body); gl.uniform1f(U.uRoll, MM.roll0 + f.roll); gl.uniform2f(U.uBreast, ...(f.breasts || [0, 0]));
   gl.uniform2f(U.uSkirtDZ, f.skirt[0], f.skirt[1]); gl.uniform2f(U.uFlare, ...(f.flare || [0, 0]));
+  gl.uniform3fv(U.uSkirtWave, f.skirtWave || [0, 0, 1]);
   gl.uniform1f(U.uDrop, f.drop || 0); gl.uniform2f(U.uSkirtP, ...(f.skirtP || [0, 0]));
   const tb = MM.turnBody, tbs = tb ? tb[f.a < 0 ? "R" : "L"] : [0, 0];   // (the body under the turned head)
   gl.uniform2f(U.uTurnBody, tbs[0] * Math.abs(f.a), tbs[1] * Math.abs(f.a)); if (tb) gl.uniform2f(U.uTurnFade, ...tb.fade);
   gl.uniform1i(U.uTurnN, TC ? Math.min(8, ct.length) : 0);
   if (TC) { gl.uniform1f(U.uTurnR, TC.r || MM.bodyR); gl.uniform2fv(U.uTurnJ, TC.joints.slice(0, 8).flatMap((j, i) => [j[1], ct[i]]));
     const ft = TC.foot || [MM.footY, 0]; gl.uniform2f(U.uFootTurn, ft[0], ft[1] * ct[ct.length - 1]); }
+  const headDX = neckDX(f.body);
+  gl.uniform1f(U.uHeadDX, headDX);
   gl.uniform1f(U.uHeadRide, TC && TC.head ? P.head.pivot[1] : 0);
   gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, skirtTex); gl.uniform1i(U.uSkirt, 3);
   gl.uniform1f(U.uJawV, key.jaw); gl.uniform1f(U.uSign, Math.sign(key.angle)); gl.uniform1f(U.uChinW, key.chin);
@@ -2375,11 +3514,9 @@ function draw(f) {
   }
   gl.uniform1i(U.uChains, 10); gl.uniform1i(U.uSheerTex, 9); gl.uniform1f(U.uTime, simT);
 
-  const fc = f.face || faceAt(0, true), eyes = eyeState(fc.eyes, fc.gaze, fc.shut);
-  applyPitchAndBlend(key, f, fc);
-  if (fc.still.length) { f = Object.assign({}, f, { lift: 0, raise: 0 });      // arms held (the puppet's too)
-    for (const a of fc.still) { f[a] = f["raise" + a.slice(3)] = f["elbow" + a.slice(3)] = 0; f["armP" + a.slice(3)] = [0, 0]; } }
+  const eyes = eyeState(fc.eyes, fc.gaze, fc.shut, f.eyeOpen);
   if (ARM && ARM.on) f = ARM.drive(f);                          // (opt-in: posed drawn arms carry their sleeves)
+  if (GARM) { GARM.pose(f, simT, ctl.posing); gl.useProgram(prog); if (quadVao) gl.bindVertexArray(quadVao); }   // (opt-in, pack.garments)
   const rz = (s) => (f.raise || 0) + (f["raise" + s] || 0);     // a side's raise: both arms' and the puppet's own
   // raised past a point, a sleeve is one drawn raised (export.RAISE_SLEEVES), turned on from the raise it was drawn at:
   // the one nearest the raise, swapped at the raise midway between two, as 2D rigs swap sprites (the drawings never line
@@ -2399,8 +3536,12 @@ function draw(f) {
       faceName: fc.faceName,
       faceMap: kmCfg && kmCfg.faceMap,
       sharp: kmCfg && kmCfg.sharp,
+      oneMouth: kmCfg && kmCfg.oneMouth,
+      exprHold: kmCfg && kmCfg.hold,
       yaw: f.a || 0,
       turnCrush: kmCfg && kmCfg.turnCrush,
+      jawSpan: kmCfg && kmCfg.jawSpan,
+      jawRange: kmCfg && kmCfg.jawRange,
       probs: kmProbs,
       open: kmOpen,
       volume: kmProbs ? kmVol : f.kmVol,
@@ -2409,9 +3550,15 @@ function draw(f) {
       cam: cam.on ? cam.mouth : null,
       snap: !!(fc.snap || f.kmSnap),
     }, kmDt);
+    kmOpening = typeof KM.opening === "function" ? KM.opening() : null;
     const kmBase = fc.keyMouthLayer.id;
     (after[kmBase] = [...(after[kmBase] || [])]).push(KM.makePiece(fc.keyMouthLayer, "__keymouth__", kmCfg));
+  } else kmOpening = null;
+  const wearNow = performance.now() / 1000;
+  for (const [g, o] of Object.entries(P.outfits || {})) {
+    if (o.transition) applyOutfitTransition(o, f.wear?.[g] ?? wearAt(g, wearNow), f.a, P.layers, key.layers);
   }
+  applyPitchAndBlend(key, f, fc);   // mouthOpen follows the shape drawn on this frame
   for (const s of ["R", "L"]) {     // (LID: shutting, the lash fades into the closed eye drawn, unless the face drew it)
     const id = "E09" + s, b = "E05" + s;
     if (eyes[s].fade > 0 && P.expr.pieces[id] && !fc.hide.has(b))
@@ -2426,7 +3573,7 @@ function draw(f) {
     }
     return d0;
   };
-  const shrug = (s) => byRaise(s, "shift");   // the shoulder lifts with the arm (export.RAISE_SLEEVES), as the pictures show
+  const shrug = (s) => MM.shoulderLift ? ballShift(s, rz(s)) : byRaise(s, "shift");   // the shoulder lifts with the arm (export.RAISE_SLEEVES), as the pictures show
   const cuffAt = (s) => {           // where the bare arm comes out of those sleeves (export: "cuff"), between the pictures'
     const raise = rz(s), q = ((P.expr.raiseSleeves || {})[s] || []).map((id) => P.expr.pieces[id]);
     const j = q.findIndex((x) => raise <= x.raise);
@@ -2443,6 +3590,19 @@ function draw(f) {
     riseDir.set([(top[0] - foot[0]) / (foot[1] - top[1]), -1], 2 * i);
   });
   gl.uniform4fv(U.uRise, rise); gl.uniform2fv(U.uRiseDir, riseDir);
+  if (MM.capeLift) {                // (opt-in) a cape over the shoulders rides the raised arms, each turned as RAISE turns it
+    const cj = new Float32Array(8), ca = new Float32Array(8), cp = new Float32Array(2), cl = new Float32Array(8);
+    ["R", "L"].forEach((s, i) => {
+      const sh = MM.shoulder["arm" + s], sf = MM.seam["arm" + s], sg = s === "L" ? -1 : 1;
+      const j = [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]], top = [rise[4 * i] - j[0], rise[4 * i + 1] - j[1]];
+      cj.set([j[0], j[1], sg * rz(s), Math.min(2.8, Math.acos((sf[0] * top[0] + sf[1] * top[1]) / Math.hypot(...top)))], 4 * i);
+      ca.set([sf[0], sf[1], ...shrug(s)], 4 * i); cp[i] = sf[4] * sg;
+      const lift = f.lift || 0;
+      cl.set([...sh, sg * lift, sg * Math.max(0, lift - sg * (f["arm" + s] || 0))], 4 * i);
+    });
+    gl.uniform4fv(U.uCapeJ, cj); gl.uniform4fv(U.uCapeA, ca); gl.uniform1fv(U.uCapePit, cp); gl.uniform4fv(U.uCapeL, cl);
+  }
+  if (CLOTH.length) clothFrame(f, rise);   // (opt-in, motion.cloth)
   for (const [s, ids] of Object.entries(P.expr.raiseSleeves || {})) {
     const swap = P.expr.sleeveSwap ?? SLEEVE_SWAP;     // (opt-in: an avatar's own, its hanging sleeve kept below it)
     const raise = rz(s); if (raise <= 0 && swap >= 0) continue;
@@ -2457,14 +3617,17 @@ function draw(f) {
       else if (op > 0) (after.C04L = [...(after.C04L || [])]).push({ id: ids[j - 1], ...P.expr.pieces[ids[j - 1]], op });
     });
   }
-  const offMove = {}, outfitClip = {}, outfitClipActive = new Set(), wearNow = performance.now() / 1000;
+  const offMove = {}, outfitClip = {}, outfitClipActive = new Set();
   for (const [g, o] of Object.entries(P.outfits || {})) {       // (opt-in) a garment off, or coming off (+ conditional clip/reverse mask!)
     const w = (f.wear || {})[g] ?? wearAt(g, wearNow);
+    if (o.transition && w > 0 && w < 1) continue;
     if (o.clipMask && w > 0.001 && clipFbo[o.clipMask.target]) {
       outfitClipActive.add(o.clipMask.target);
       for (const lid of o.clipMask.layers || []) outfitClip[lid] = { target: o.clipMask.target, invert: !!o.clipMask.invert, mix: w };
     }
-    if (w >= 1) continue;
+    if (w >= 1) {                    // (opt-in, "under": [ids]) worn, the layers it covers whole are not drawn: a rigid
+      for (const id of o.under || []) sleeveOp[id] = 0;   // sleeve's round caps do not follow the bare elbow's corner under
+      continue; }                    // them, and bent hard it stood out of the cap
     const u = 1 - w, m = o.ease === "in" ? u * u : o.ease === "out" ? 1 - w * w : u, op = o.fade ? Math.min(1, w / o.fade) : w;
     for (const id of o.hide) {
       sleeveOp[id] = (sleeveOp[id] ?? 1) * op;
@@ -2492,9 +3655,22 @@ function draw(f) {
   }
 
   // a layer, or (piece) an expression's piece riding on it; move: a face's move of the layer about its middle
-  const layerDraw = (i, alphaOnly, move, piece, useOutfitClip = false, curFb = null) => {
-    const L = P.layers[i], k = key.layers[i];
+  const raisedHands = [];
+  ctl.palmGrip = {};
+  const layerDraw = (i, alphaOnly, move, piece, useOutfitClip = false, curFb = null, front = false) => {
+    let L = P.layers[i], k = key.layers[i];
+    if (piece?.headPin) {
+      [L, k] = headPinFrame(piece, f);
+      move = null;
+    }
     if (k.op <= 0.0005 || k.wipe <= 0.0005) return false;
+    if (GARM && !piece && GARM.has(L.id)) {            // (opt-in, pack.garments) cloth: its own mesh, this layer's masks
+      const ocG = !alphaOnly || useOutfitClip ? outfitClip[L.id] : null, to = L.clip && (!alphaOnly || L.clip !== L.id) ? L.clip : ocG && ocG.target !== L.id ? ocG.target : null;
+      const cm = !to || !clipFbo[to] ? null : to === L.clip ? [clipFbo[to].tex, L.clipInvert ? 2 : 1, 1] : [clipFbo[to].tex, ocG.invert ? 2 : 1, ocG.mix];
+      const opG = k.op * (alphaOnly && !useOutfitClip && outfitClipActive.has(L.id) ? 1 : (sleeveOp[L.id] ?? 1)); if (opG <= 0.0005) return false;
+      GARM.draw(L.id, { tex: tex[L.id], view: vw, op: opG, move, alphaOnly, clip: cm, behind: L.behind && !alphaOnly && k.behind >= 0.5 ? [clipFbo[L.behind[0]].tex, clipFbo[L.behind[1]].tex, 1] : null });
+      gl.useProgram(prog); if (quadVao) gl.bindVertexArray(quadVao); return true;
+    }
     if (L.mesh3d && !piece && M3D) {
       const texObj = tex[L.id];
       if (!texObj) return false;
@@ -2508,7 +3684,7 @@ function draw(f) {
         clipOn = oc3.invert ? 2 : 1; clipMix = oc3.mix; clipTex = clipFbo[oc3.target].tex;
       }
       return M3D.draw({
-        spec: L.mesh3d, texObj, vw, W, H, m: f, head: P.head, motion: MM,
+        spec: L.mesh3d, texObj, textures: tex, headDX, vw, W, H, m: f, head: P.head, motion: MM,
         effOp, alphaOnly, move, clipOn, clipMix, clipTex,
         targetFb: curFb, restoreProg: prog, restoreVao: quadVao,
       });
@@ -2541,12 +3717,13 @@ function draw(f) {
       const wag = (ctl.tailWag ?? 1.0) * happyBoost;
       const freq = (ctl.tailWagFreq ?? (tailCfg.freq || 2.45)) * (happyBoost > 1.2 ? 1.35 : 1.0);
       const ph = simT * freq;
-      const sw = Math.sin(ph) + 0.14 * Math.sin(2.0 * ph - 0.65);
+      const sw = ctl.posing && ctl.restChains ? 0 : Math.sin(ph) + 0.14 * Math.sin(2.0 * ph - 0.65);   // (a fixed pose,
+                                                     // "chains": "rest": as drawn, the same every launch)
       const piv = hipsFwd(tailCfg.pivot, f);
       const th = wag * (tailCfg.amp || 0.165) * sw;
       const co = Math.cos(th), si = Math.sin(th);
-      const sx = 1.0 + 0.075 * wag * sw;
-      const sy = 1.0 - 0.020 * Math.abs(sw);
+      const sx = tailCfg.rigid ? 1 : 1.0 + 0.075 * wag * sw;
+      const sy = tailCfg.rigid ? 1 : 1.0 - 0.020 * Math.abs(sw);
       const m0 = co * sx, m1 = -si * sy, m2 = si * sx, m3 = co * sy;
       A = [m0 * A[0] + m1 * A[2], m0 * A[1] + m1 * A[3], m2 * A[0] + m3 * A[2], m2 * A[1] + m3 * A[3]];
       const dx = t[0] - piv[0], dy = t[1] - piv[1];
@@ -2555,40 +3732,60 @@ function draw(f) {
     let spread = 1; if (k.D) { let m = 0; for (const v of k.D) m = Math.max(m, Math.abs(v)); spread += m; }
     const hasF = isGridNonZero(k.F), gf = hasF ? gridSizeOf(k.F) : 0;
     if (hasF) { let m = 0; for (const v of k.F) m = Math.max(m, Math.abs(v)); spread += m; }
-    let corners = [[-w2, -h2], [w2, -h2], [w2, h2], [-w2, h2]], mid = t;
-    if (piece) {                                                  // the piece's corners in the layer's px
-      const Ri = inv2(piece.relA), cx = -(Ri[0] * piece.relT[0] + Ri[1] * piece.relT[1]);
-      const cy = -(Ri[2] * piece.relT[0] + Ri[3] * piece.relT[1]);
-      mid = [A[0] * cx + A[1] * cy + t[0], A[2] * cx + A[3] * cy + t[1]];          // (its middle, canon px)
-      corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
-        const ex = sx * piece.w / 2 - piece.relT[0], ey = sy * piece.h / 2 - piece.relT[1];
-        return [Ri[0] * ex + Ri[1] * ey, Ri[2] * ex + Ri[3] * ey];
-      });
+    let [x0, y0, x1, y1, mid] = quadBounds(A, t, w2, h2, spread, piece);
+    if ((L.kind === 4 || L.kind === 5) && f.skirtP && MM.shin) {
+      [x0, y0, x1, y1] = skirtBounds([x0, y0, x1, y1], f.skirtP, MM.bodyC, HIPS.R[1], MM.shin[0], WALK.cam);
     }
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const [cx, cy] of corners) {
-      const x = (A[0] * cx + A[1] * cy) * spread + t[0], y = (A[2] * cx + A[3] * cy) * spread + t[1];
-      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-    }
-    if (hasF && !piece) {
-      const step = 2 / (gf - 1);
-      for (let iy = 0; iy < gf; iy++) {
-        const g0y = -1 + iy * step;
-        for (let ix = 0; ix < gf; ix++) {
-          const g0x = -1 + ix * step, fi = (iy * gf + ix) * 2;
-          const lx = (g0x + k.F[fi]) * w2, ly = (g0y + k.F[fi + 1]) * h2;
-          const x = A[0] * lx + A[1] * ly + t[0], y = A[2] * lx + A[3] * ly + t[1];
-          x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-        }
-      }
+    if (L.kind === 6) {
+      const s = legSide(L.id);
+      const angle = s === "R" ? f.legR || 0 : -(f.legL || 0);
+      const pitch = (MM.shin && f["legP" + s]) || [0, 0];
+      [x0, y0, x1, y1] = legBounds([x0, y0, x1, y1], HIPS[s], MM.shin, pitch, angle, MM.bodyC, HIPS.R[1], WALK.cam);
+      gl.uniform1f(U.uLegA, angle); gl.uniform2f(U.uHip, ...HIPS[s]); gl.uniform2f(U.uLegP, ...pitch);
     }
     const px = L.pad + mg + (ey ? 40 : 0), py = mg + (L.hook ? 60 : 0) + (ey ? 40 : 0) + Math.abs(f.pitch || 0) * 90;   // fit.Rig.place's box, MotionRig.pad's margins
+    const CO = !piece && clothOf[L.id], cOn = !!(CO && CO.active);   // (opt-in, motion.cloth) its moved mesh, and the box
+    if (cOn) { const m = CLOTH_MARGIN; x0 = Math.min(x0, CO.bb[0] - m); y0 = Math.min(y0, CO.bb[1] - m);   // let out to it
+      x1 = Math.max(x1, CO.bb[2] + m); y1 = Math.max(y1, CO.bb[3] + m); }
+    gl.uniform1i(U.uClothOn, cOn ? 1 : 0);
+    if (cOn) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, CO.tex); gl.uniform1i(U.uClothTex, 5);   // (5: the
+      gl.uniform4f(U.uClothB, CO.box[0], CO.box[1], CO.box[2], 0); }                                            // eyes' own, none here)
     gl.uniform4f(U.uBox, x0 - px, y0 - py, x1 + px, y1 + py);
     const Ai = inv2(A);
     gl.uniformMatrix2fv(U.uAi, false, [Ai[0], Ai[2], Ai[1], Ai[3]]);
     gl.uniform2f(U.uT, t[0], t[1]); gl.uniform2f(U.uHalf, w2, h2);
     gl.uniform1i(U.uTint, L.tint && hairPick ? 1 : L.eyeTint && eyePick ? 2 : 0);
-    gl.uniform1i(U.uKind, L.kind); gl.uniform1f(U.uOp, piece ? piece.op : k.op * (alphaOnly && !useOutfitClip && outfitClipActive.has(L.id) ? 1 : (sleeveOp[L.id] ?? 1)) * lidOp);
+    const CL = L.kind === 1 && MM.capeLift && MM.capeLift[L.id];   // (opt-in) this layer rides the raised arms
+    gl.uniform1i(U.uCapeOn, CL ? (/R/.test(CL.arms ?? "RL") ? 1 : 0) + (/L/.test(CL.arms ?? "RL") ? 2 : 0) : 0);
+    if (CL) {
+      gl.uniform4f(U.uCapeW, CL.near ?? 1e9, CL.far ?? 2e9, CL.min ?? 0, CL.fade ?? 60);
+      gl.uniform1f(U.uCapeHang, CL.hang ?? 0);
+      gl.uniform1f(U.uCapeSwing, CL.swing ?? 0);
+      const r = CL.shoulderYaw, sh = r && MM.shoulder["arm" + CL.arms];
+      if (sh) gl.uniform3f(U.uCapeYaw, r[0], r[1], shoulderDX(f.body, sh[0]));
+      else gl.uniform3f(U.uCapeYaw, 0, 1, 0);
+    }
+    const BO = MM.bentOver && MM.bentOver[L.id];   // (opt-in) a forearm's copy drawn over a cape, in as its elbow bends
+    const elbow = BO ? f["elbow" + BO.arm] || 0 : 0;
+    const bend = BO?.by === "positive" ? Math.max(0, elbow) : BO?.by === "negative" ? Math.max(0, -elbow) : Math.abs(elbow);
+    const lift = BO ? Math.abs(rz(BO.arm)) : 0;
+    const bv = BO && BO.by === "joint" ? Math.max(bend, lift) : BO && BO.by === "raise" ? lift : bend;
+    const bt = BO ? Math.max(0, Math.min(1, (bv - BO.from) / (BO.to - BO.from))) : 1;
+    const bs = bt * bt * (3 - 2 * bt), bo = BO ? (BO.out ? 1 - bs : bs) : 1;   // cape goes behind the bent forearm and back
+                                                  // over it straightened (owner); "out": shown at rest, out as it goes
+    gl.uniform1f(U.uRFull, !piece && MM.raiseFull && MM.raiseFull.includes(L.id) ? 1 : 0);   // (opt-in: [layer ids])
+    let op = piece ? (piece.op ?? 1) : k.op * (alphaOnly && !useOutfitClip && outfitClipActive.has(L.id) ? 1 : (sleeveOp[L.id] ?? 1)) * lidOp;
+    // A hold may have two sleeves, or a glint may belong to a removable pair of glasses.
+    if (piece && piece.wear) for (const [g, on] of Object.entries(piece.wear)) {
+      const w = (f.wear || {})[g] ?? wearAt(g, wearNow);
+      op *= on ? w : 1 - w;
+    }
+    const masked = BO?.wipe && L.wipe && !piece && wipes[L.id];
+    if (masked) {
+      k = jointWipe(k, bo);
+      if (k.wipe <= 0.0005) return false;
+    }
+    gl.uniform1i(U.uKind, L.kind); gl.uniform1f(U.uOp, masked ? op : op * bo);
     if (swapTo.size) { const ft = TC.foot || [MM.footY, 0];
       gl.uniform2f(U.uFootTurn, ft[0], swapTo.has(L.id) ? 0 : ft[1] * ct[ct.length - 1]); }
     gl.uniform1i(U.uAlphaOnly, alphaOnly ? 1 : 0);
@@ -2600,9 +3797,34 @@ function draw(f) {
       const h = MM.hair[L.hair], d = f.hair[h.name];
       gl.uniform1i(U.uHair, MM.field.includes(h.name) ? 2 : 1); gl.uniform4f(U.uHairV, h.top, h.tip, d[0], d[1]);
     } else gl.uniform1i(U.uHair, 0);
+    if (L.kind === 1) {
+      const name = L.shoulderPin, sh = name && MM.shoulder[name];
+      gl.uniform1i(U.uShoulderPin, sh ? 1 : 0);
+      if (sh) {
+        gl.uniform2f(U.uShoulder, ...sh);
+        gl.uniform1f(U.uShoulderDX, shoulderDX(f.body, sh[0]));
+        gl.uniform1f(U.uArm, (f[name] || 0) * (L.shoulderSwing || 0));
+      }
+    }
+    const GL_ = MM.shoulderLift, own = GL_ && (L.kind === 1 ? GL_.layers[L.id] : L.kind === 2 || L.kind === 3 ? [1, 1] : null);   // (opt-in)
+    let gird = 0;
+    if (own) {
+      const cloth = L.kind === 1, E = GL_[cloth ? "cloth" : "arm"], gj = new Float32Array(8), gc = new Float32Array(8), ga = new Float32Array(8);
+      ["R", "L"].forEach((s, i) => {
+        const th = rz(s); if (!th || (!cloth && L.kind !== i + 2)) return;
+        const J0 = ballOf(s), C = GL_.root["arm" + s], El = MM.elbow["arm" + s], len = Math.hypot(El[0] - J0[0], El[1] - J0[1]), sg = i ? 1 : -1, all = Math.abs(collarTurn(s, th));
+        const c = sg * all * own[0], J = rotP(J0, C, c), ax = rotP([(El[0] - J0[0]) / len, (El[1] - J0[1]) / len], [0, 0], c);
+        gj.set([...J, -c, -sg * (Math.min(th, E.max ?? 9) - all) * own[1]], 4 * i);
+        gc.set([...C, ...(own.length > 2 ? own.slice(2) : E.rows || [1e8, 2e8])], 4 * i); ga.set([...ax, 1 / (J0[0] - C[0]), J0[1]], 4 * i); gird |= 1 << i;
+      });
+      if (gird) { gl.uniform4fv(U.uGirdJ, gj); gl.uniform4fv(U.uGirdC, gc); gl.uniform4fv(U.uGirdA, ga);
+        const whole = MM.raiseFull?.includes(L.id);   // (what only hangs from the arm goes with all of it)
+        gl.uniform4f(U.uGirdE, ...(whole ? [9, 10, 9, 10] : [...E.out, ...E.in])); gl.uniform4f(U.uGirdR, ...(E.reach || [1e8, 2e8]), ...(whole ? [-2e8, -1e8] : GL_.along)); }
+    }
+    gl.uniform1i(U.uGird, gird);
     const bd = L.bodyDepth ?? 1;
     gl.uniform4fv(U.uBodyDepth, Array.isArray(bd) ? [bd[0], 1, bd[1], bd[2]] : [bd, bd, 0, 1]);
-    let cut = 0, cutAt = 0;                                       // (her upper arm under those sleeves: short of the cuff)
+    let halves = null, cut = 0, cutAt = 0;                        // (her upper arm under those sleeves: short of the cuff)
     if (L.kind === 2 || L.kind === 3) {
       const arm = L.kind === 2 ? "armR" : "armL", sh = MM.shoulder[arm], sf = MM.seam[arm], lift = f.lift || 0;
       if (L.raiseCut && !piece) { cut = 1 - (sleeveOp["C04" + arm.slice(3)] ?? 1); cutAt = cuffAt(arm.slice(3)) - CUFF_IN; }
@@ -2617,11 +3839,15 @@ function draw(f) {
       gl.uniform1f(U.uRaise, sg * rz(arm.slice(3)) - a0); gl.uniform2f(U.uRAxis, co * sf[0] - si * sf[1], si * sf[0] + co * sf[1]);
       const d = shrug(arm.slice(3)), d0 = (piece && piece.shift) || [0, 0];
       gl.uniform2f(U.uRShift, d[0] - d0[0], d[1] - d0[1]);
-      const j = [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]], i = sg < 0 ? 1 : 0, top = [rise[4 * i] - j[0], rise[4 * i + 1] - j[1]];
+      const j = ballOf(arm.slice(3)), i = sg < 0 ? 1 : 0, top = [rise[4 * i] - j[0], rise[4 * i + 1] - j[1]];
       gl.uniform2f(U.uJoint, ...j);
       const E0 = MM.elbow ? MM.elbow[arm] : j, rs = sg * rz(arm.slice(3)), E = rotP(E0, j, -rs);   // (raised as the arm
       const ax = rotP([E0[0] - j[0], E0[1] - j[1]], [0, 0], -rs), el = Math.hypot(...ax) || 1;    // is, its shrug too)
-      gl.uniform1f(U.uElbow, MM.elbow ? sg * (f["elbow" + arm.slice(3)] || 0) : 0);
+      const SE = MM.softElbow;   // (opt-in {"in": px, "fan": radians, "upper": [ids that stay with the upper arm]})
+      gl.uniform2f(U.uElbowSoft, ...(SE ? [SE.in ?? 20, SE.fan ?? 0.5] : [0, 0]));
+      const eb0 = MM.elbow && !SE?.upper?.includes(L.id) ? sg * (f["elbow" + arm.slice(3)] || 0) : 0;
+      if (SE && eb0) halves = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].some(([x, y]) => (x - E0[0]) * (j[0] - E0[0]) + (y - E0[1]) * (j[1] - E0[1]) > 0) ? [2, 1] : [2];
+      gl.uniform1f(U.uElbow, eb0);
       gl.uniform1i(U.uElbowHalf, (MM.elbowHalf || {})[L.id] || 0);
       gl.uniform2f(U.uElbowAt, E[0] + d[0], E[1] + d[1]); gl.uniform2f(U.uElbowAx, ax[0] / el, ax[1] / el);
       gl.uniform1i(U.uElbowFar, !(piece && piece.shift)          // (a raised sleeve never; a piece past the elbow, as a hold's
@@ -2631,7 +3857,7 @@ function draw(f) {
       gl.uniform1f(U.uElbowLW, (MM.elbowLine || [])[3] || 0);
       const Rd = MM.elbowRound, eb = MM.elbow ? sg * (f["elbow" + arm.slice(3)] || 0) : 0, k = eb < 0 ? 0 : 2;
       const RE = Rd && ((Rd.by || {})[L.id] || Rd[arm]);   // (opt-in, "by": a layer's own, a sleeve over the arm;
-      const Ro = Rd && eb && RE.length;                     // [] none, not rounded: a hand, its fingers cut off by them)
+      const Ro = Rd && eb && RE?.[k] && RE[k + 1];          // [] disables both bends, a null pair disables one direction
       const edge = ([nx, ny, dd]) => {   // (opt-in) an outer edge's line raised (and shrugged) as the arm is: the side
         const n = rotP([nx, ny], [0, 0], -rs), x = rotP([nx * dd, ny * dd], j, -rs);   // the bend turns out
         return [n[0], n[1], n[0] * (x[0] + d[0]) + n[1] * (x[1] + d[1]) + (Rd.out || 0)]; };
@@ -2639,16 +3865,17 @@ function draw(f) {
       gl.uniform3f(U.uElbowRF, ...(Ro ? edge(RE[k + 1]) : [0, 0, 0]));
       gl.uniform2f(U.uElbowIn, ...(Ro ? [RE[k][3] || 0, RE[k + 1][3] || 0] : [0, 0]));
       gl.uniform1f(U.uElbowLet, (Rd && Rd.let) ?? 0.15);
-      const drawn = (L) => { const e = edge(L); return [e[0], e[1], e[2] - (Rd.out || 0)]; }, CI = Ro && RE.length > 7;
+      const drawn = (L) => { const e = edge(L); return [e[0], e[1], e[2] - (Rd.out || 0)]; }, CI = Ro && RE[6 - k] && RE[7 - k];
       gl.uniform3f(U.uElbowCU, ...(CI ? drawn(RE[6 - k]) : [0, 0, 0]));   // (opt-in: a 5th-8th line, the pieces' own
       gl.uniform3f(U.uElbowCF, ...(CI ? drawn(RE[7 - k]) : [0, 0, 0]));   // edges as drawn; inside the bend's)
       const ov = CI && ((Rd.over || {})[L.id] || []).find((id) => (sleeveOp[id] ?? 1) >= 1 && !offMove[id]);   // (opt-in:
-      const RK = ov && (Rd.by || {})[ov], CK = RK && RK.length > 7;   // the garments over it, outermost first: the first
+      const RK = ov && (Rd.by || {})[ov], CK = RK && RK[6 - k] && RK[7 - k];   // the garments over it, outermost first: the first
       gl.uniform3f(U.uElbowKU, ...(CK ? drawn(RK[6 - k]) : [0, 0, 0]));   // one on and in place)
       gl.uniform3f(U.uElbowKF, ...(CK ? drawn(RK[7 - k]) : [0, 0, 0]));
-      const Wr = MM.wrist, wr = Wr && (!piece || piece.bend) && L.id === Wr.hand[arm] ? wristTurn(arm.slice(3), f) : 0;   // (a hand's own piece, "bend": bent too)
-      gl.uniform1f(U.uWrist, wr); gl.uniform2f(U.uWristBend, ...((piece && piece.bendZone) || [0, 0]));
-      if (wr) { const W0 = Wr.at[arm], wl = Math.hypot(W0[0] - E0[0], W0[1] - E0[1]);
+      const Wr = MM.wrist, hand = Wr && (L.id === Wr.hand[arm] || Wr.extra?.[arm]?.includes(L.id));
+      const wr = hand && (!piece || piece.bend) ? wristTurn(arm.slice(3), f) : 0;   // (a hand's own piece, "bend": bent too)
+      gl.uniform1f(U.uWrist, wr); gl.uniform2f(U.uWristBend, ...(piece?.bendZone || Wr?.bendZone || [0, 0]));
+      if (wr) { const W0 = Wr.by?.[L.id] ?? Wr.at[arm], wl = Math.hypot(W0[0] - E0[0], W0[1] - E0[1]);
         gl.uniform2f(U.uWristAt, ...W0); gl.uniform2f(U.uWristAx, (W0[0] - E0[0]) / wl, (W0[1] - E0[1]) / wl); }
       gl.uniform2f(U.uArmP, ...(f["armP" + arm.slice(3)] || [0, 0]));
       gl.uniform1f(U.uRWin, Math.min(2.8, Math.acos(((co * sf[0] - si * sf[1]) * top[0] + (si * sf[0] + co * sf[1]) * top[1]) / Math.hypot(...top))));
@@ -2656,10 +3883,6 @@ function draw(f) {
       const hem = MM.sleeves && MM.sleeves.hem[arm], sv = !piece && hem && f.sleeve ? f.sleeve[arm] : [0, 0];
       gl.uniform2f(U.uSlv, sv[0], sv[1]);                           // (raised sleeves are pieces of their own: still)
       if (hem) gl.uniform4f(U.uHem, hem[0], hem[1], MM.sleeves.span, MM.sleeves.below);
-    } else if (L.kind === 6) {
-      const s = /R(_in)?$/.test(L.id) ? "R" : "L";
-      gl.uniform1f(U.uLegA, s === "R" ? f.legR || 0 : -(f.legL || 0)); gl.uniform2f(U.uHip, ...HIPS[s]);
-      gl.uniform2f(U.uLegP, ...(MM.shin && f["legP" + s] || [0, 0]));
     }
     gl.uniform2f(U.uCuff, cutAt, cut);
     if (L.chains) { chainIds.fill(0).set(L.chains.slice(0, 8)); gl.uniform1iv(U.uChainIds, chainIds);
@@ -2669,7 +3892,7 @@ function draw(f) {
       gl.uniform1f(U.uBoreal, SKY && SKY.on && SKY.film !== null ? SKY.film : P.sheer.boreal);
       gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, sheers[L.id]); }
     else gl.uniform1i(U.uSheerOn, L.sheer && piece && piece.raise !== undefined && SKY && SKY.on ? 2 : 0);   // (sheer.sky)
-    if (hasF && gf >= 2 && gf <= 15) {
+    if (hasF && gf >= 2 && gf <= 16) {
       for (let iy = 0; iy < gf; iy++) {
         for (let ix = 0; ix < gf; ix++) {
           const si = (iy * gf + ix) * 2, di = (iy * gf + ix) * 4;
@@ -2699,25 +3922,38 @@ function draw(f) {
     if (ey) { const E = L.eye; gl.uniform1i(U.uEye, E.mode); gl.uniformMatrix2fv(U.uEyeA, false, [E.A[0], E.A[2], E.A[1], E.A[3]]);
       gl.uniform2f(U.uEyeT, E.t[0], E.t[1]); gl.uniform2f(U.uEyeX, ey.x0, ey.dx); gl.uniform4fv(U.uEyeC, ey.c);
       gl.uniform3fv(U.uEyeR, ey.cols); gl.uniform1f(U.uEyeO, ey.o); gl.uniform1f(U.uEyeK, ey.k);
+      gl.uniform1i(U.uIrisOn, ey.iris ? 1 : 0);
+      if (ey.iris) { gl.uniform4fv(U.uIris, ey.iris); gl.uniform2f(U.uIrisR, ey.irisR[0], ey.irisR[1]); gl.uniform1f(U.uIrisC, ey.k); }
       gl.uniform2fv(U.uEyeS, ey.shut); gl.uniform1i(U.uEyeLid, ey.lid); gl.uniform1f(U.uEyeLo, ey.lo);
+      gl.uniform1f(U.uElemK, ey.el && E.mode === 3 ? (/^E03/.test(L.id) ? ey.el[0] : /^E04/.test(L.id) || HL_IDS.has(L.id) ? ey.el[1] : 1) : 1);
+      if (E.mode === 6) gl.uniform1f(U.uOpenMix, ey.m6);
       if (E.mode === 1) { gl.uniform1f(U.uOpenMix, ey.mix); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, opens[L.id]); gl.uniform1i(U.uOpenTex, 5); }
     } else gl.uniform1i(U.uEye, 0);
-    const hs = L.kind === 2 ? "R" : "L", palm = L.palm && !piece && rz(hs) + (f["elbow" + hs] || 0) > MM.wrist.palm;
+    const hs = L.kind === 2 ? "R" : "L", rolling = !piece && L.palm?.grid;
+    // A resting sleeve can include the hand. Keep its matching articulated
+    // wrist as the grip until a visible hand in this outfit takes over.
+    if (rolling && !alphaOnly && L.forearm && op >= 0.5 && (op * bo >= 0.5 || !ctl.palmGrip[hs])) ctl.palmGrip[hs] = L.forearm;
+    const palm = !rolling && L.palm && !piece && rz(hs) + (f["elbow" + hs] || 0) > MM.wrist?.palm;
+    const turn = !piece && (rolling || L.forearm) && palmTurn(MM, hs, f, shrug(hs), L.forearm);
+    bindPalm(gl, U, L.palm, turn, rolling && tex[L.id + "_palm"]);
+    if (bindForearm(gl, U, MM, L, turn, alphaOnly, front)) raisedHands.push(i);
     const tid = piece ? "expr_" + piece.id : handAfter[L.id] ? L.id + "_posed" : L.up && cut > 0.5 ? L.id + "_up" : palm ? L.id + "_palm" : L.id;   // (export.RAISE_UP:
     // under raised sleeves; export.PALM: the forearm pointing up, the hand open)
     const texObj = (piece && piece.id === "__keymouth__" && KM) ? KM.outTex : tex[tid];
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texObj); gl.uniform1i(U.uTex, 0);
+    gl.uniform1i(U.uSS, /^M\d/.test(L.id) ? 1 : 0);
     if (L.hole && !piece) { gl.uniform1i(U.uHasHole, 1);
       const ra = L.kind === 2 || L.kind === 3 ? rz(L.kind === 2 ? "R" : "L") : f.raise || 0;
       const r = Math.min(1, Math.max(0, (Math.abs(ra) - 0.02) / 0.04));  // (export.RAISE_CUT; quick: cut slowly, its inner side showed see-through)
       gl.uniform1f(U.uHoleS, L.raiseCut ? r * r * (3 - 2 * r) * (1 - cut) : k.hole || 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, holes[L.id]); gl.uniform1i(U.uHole, 1); }
     else gl.uniform1i(U.uHasHole, 0);
-    if (L.wipe && !piece) { gl.uniform1i(U.uHasWipe, 1); gl.uniform1f(U.uWipe, k.wipe); gl.uniform1f(U.uWipeSoft, L.wipe); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, wipes[L.id]); gl.uniform1i(U.uWipeTex, 4); }
+    if (L.wipe && !piece) { gl.uniform1i(U.uHasWipe, 1); gl.uniform1f(U.uWipe, k.wipe ?? 1); gl.uniform1f(U.uWipeSoft, L.wipe); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, wipes[L.id]); gl.uniform1i(U.uWipeTex, 4); }
     else gl.uniform1i(U.uHasWipe, 0);
     const oc = (!alphaOnly || useOutfitClip) ? outfitClip[L.id] : null;
-    if (L.clip && clipFbo[L.clip] && (!alphaOnly || L.clip !== L.id)) {
-      gl.uniform1i(U.uClipOn, L.clipInvert ? 2 : 1); gl.uniform1f(U.uClipMix, 1.0);
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, clipFbo[L.clip].tex); gl.uniform1i(U.uClip, 2);
+    const mask = piece?.clip ? piece : L;
+    if (mask.clip && clipFbo[mask.clip] && (!alphaOnly || mask.clip !== L.id)) {
+      gl.uniform1i(U.uClipOn, mask.clipInvert ? 2 : 1); gl.uniform1f(U.uClipMix, 1.0);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, clipFbo[mask.clip].tex); gl.uniform1i(U.uClip, 2);
     } else if (oc && clipFbo[oc.target] && oc.target !== L.id) {
       gl.uniform1i(U.uClipOn, oc.invert ? 2 : 1); gl.uniform1f(U.uClipMix, oc.mix);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, clipFbo[oc.target].tex); gl.uniform1i(U.uClip, 2);
@@ -2728,7 +3964,8 @@ function draw(f) {
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, clipFbo[L.behind[0]].tex); gl.uniform1i(U.uBehindA, 6);
       gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, clipFbo[L.behind[1]].tex); gl.uniform1i(U.uBehindB, 7);
     } else gl.uniform1f(U.uBehind, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (halves) for (const part of halves) { gl.uniform1i(U.uElbowPart, part); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return true;
   };
 
@@ -2752,9 +3989,9 @@ function draw(f) {
     const fb = clipFbo[id];
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    if (!armHide.has(id) && !handsOn.has(id) && !fc.hide.has(id) && !styleHide.has(id) && (sleeveOp[id] !== 0 || outfitClipActive.has(id))) {
-      const idx = P.layers.findIndex((l) => l.id === id);
-      if (idx >= 0) layerDraw(idx, true, fc.move[id] || offMove[id], null, false, fb.fb);
+    for (const one of [id, ...(P.layers.find((l) => l.id === id)?.maskWith || [])]) if (!armHide.has(one) && !handsOn.has(one) && !fc.hide.has(one) && !styleHide.has(one) && (sleeveOp[one] !== 0 || outfitClipActive.has(one))) {   // (opt-in, a layer's maskWith: more layers its mask holds)
+      const idx = P.layers.findIndex((l) => l.id === one);
+      if (idx >= 0) layerDraw(idx, true, fc.move[one] || offMove[one], null, false, fb.fb);
     }
   }
   // Real-time cast-shadow caster & multi-receiver alpha passes (respects live turn/pitch/roll/physics/styleHide/outfitClip!)
@@ -2848,6 +4085,10 @@ function draw(f) {
     armAt(id, "after");
   }
   armAt(null, "end");
+  for (const i of raisedHands) {
+    const id = P.layers[i].id;
+    if (layerDraw(i, false, fc.move[id] || offMove[id], null, false, null, true)) n++;
+  }
   return n;
 }
 
@@ -3071,6 +4312,7 @@ async function start(l2dBuffer = null, l2dName = null) {
   });
   for (const L of P.layers) if (L.kind === 0 && L.head) L.pitchGroup = pitchGroup(L.id);
   SCENE_GRAPH = buildSceneGraph(P);
+  irisRig();
   REST_KEY0 = SCENE_GRAPH ? keyAt(0) : null;
   if (!prog) {
     prog = gl.createProgram();
@@ -3094,6 +4336,7 @@ async function start(l2dBuffer = null, l2dName = null) {
     for (let i = 0; i < nSU; i++) { const info = gl.getActiveUniform(shadowProg, i); SU[info.name] = gl.getUniformLocation(shadowProg, info.name); }
   }
   if (!KM && window.Layer2DKeyMouth) KM = window.Layer2DKeyMouth.createKeyMouth(gl);
+  if (KM && KM.setPack) KM.setPack(P.keyMouth || null, P.layers.find((L) => L.id === "M01") || null);
   if (!M3D && window.Layer2DMesh3D) M3D = window.Layer2DMesh3D.createMesh3D(gl);
   const initKmMode = (window.Layer2DKeyMouth && window.Layer2DKeyMouth.resolveMode)
     ? window.Layer2DKeyMouth.resolveMode(mouthMode, P)
@@ -3104,8 +4347,11 @@ async function start(l2dBuffer = null, l2dName = null) {
   if (armFlag("armpanel")) import("./arm3d_panel.js").then((m) => m.panel(ARM)).catch(console.warn);
   if (armFlag("track")) import("./arm3d_track.js").then((m) => m.live(ARM)).catch(console.warn);
   let done = 0;
+  const sewn = P.garments && window.Layer2DCloth ? window.Layer2DCloth.paintIds(P) : [];
+  const clothIds = new Set([...sewn, ...Object.values(M().cloth || {}).flatMap((c) => c.layers || [])]), clothIms = {};   // (their paint)
   await Promise.all(P.layers.map(async (L) => {
-    tex[L.id] = upload(await loadAssetImage(`tex/${L.id}.${P.texExt || "png"}`), true);
+    const im0 = await loadAssetImage(`tex/${L.id}.${P.texExt || "png"}`);
+    tex[L.id] = upload(im0, true); if (clothIds.has(L.id)) clothIms[L.id] = im0;
     if (L.sheer) sheers[L.id] = upload(await loadAssetImage(`tex/${L.id}_sheer.png`), false);
     if (L.hole) holes[L.id] = upload(await loadAssetImage(`tex/${L.id}_hole.png`), false);
     if (L.up) tex[L.id + "_up"] = upload(await loadAssetImage(`tex/${L.id}_up.png`), true);
@@ -3115,6 +4361,8 @@ async function start(l2dBuffer = null, l2dName = null) {
     if (L.eye && L.eye.mode === 1) opens[L.id] = upload(await loadAssetImage(`tex/${L.id}_open.png`), true);
     $("status").textContent = tr("player.status.loadingProgress", { done: ++done, total: P.layers.length }, "loading {done}/{total}");
   }));
+  clothInit(clothIms);                       // (opt-in, motion.cloth)
+  GARM = P.garments && window.Layer2DCloth ? window.Layer2DCloth.create(gl, P, { rotP, torsoFwd: (p, f) => dropped(torsoFwd(p, f), f), hipsFwd: (p, f) => dropped(hipsFwd(p, f), f), ballOf, collarTurn, elbowPivot, images: clothIms }) : null;
   if (ARM && ARM.loaded) await ARM.loaded;   // (arm3d: the pack's painting of her arms, if it has one)
   if (P.sheer && P.sheer.sky) skyInit();     // (opt-in: the aurora in her sheer cloth)
   if (SKY) { $("skyctl").hidden = false; $("sky-on").onclick = () => press($("sky-on"), SKY.on = !SKY.on);
@@ -3209,8 +4457,9 @@ async function start(l2dBuffer = null, l2dName = null) {
   shadowFbo = [];
   shadowRecvFbo = [];
   const outfitClipTargets = new Set(Object.values(P.outfits || {}).map((o) => o && o.clipMask && o.clipMask.target).filter(Boolean));
+  const pieceClipTargets = new Set(Object.values(P.expr?.pieces || {}).map((p) => p.clip).filter(Boolean));
   const shadowSingleReceivers = new Set((P.shadows || []).filter((s) => (s.receivers || []).length === 1).map((s) => s.receivers[0]));
-  for (const L of P.layers) if (L.clipTarget || outfitClipTargets.has(L.id) || shadowSingleReceivers.has(L.id)) {
+  for (const L of P.layers) if (L.clipTarget || pieceClipTargets.has(L.id) || outfitClipTargets.has(L.id) || shadowSingleReceivers.has(L.id)) {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -3259,6 +4508,7 @@ async function start(l2dBuffer = null, l2dName = null) {
   if (H0.chinWide) gl.uniform3f(U.uChinWide, ...H0.chinWide);
   gl.uniform2f(U.uPivot, ...H0.pivot); gl.uniform2f(U.uWaist, ...MM.waist); gl.uniform1f(U.uFootY, MM.footY); gl.uniform1f(U.uLegTop, MM.legTop);
   if (MM.shin) gl.uniform2f(U.uShin, ...MM.shin);
+  WALK.cam = legCamera(HIPS.R[1], MM.shin);
   gl.uniform3f(U.uCam, MM.bodyC, HIPS.R[1], WALK.cam);
   if (!MM.hand) $("rest").hidden = true;     // (packs before the puppet's joints)
   if (!MM.shin) $("walk").hidden = true;
@@ -3351,11 +4601,29 @@ function loop(now) {
 
 // a fixed pose for checks against the Python renderer: window.__pose(motion's frame dict, [x0, y0, x1, y1], W, H)
 window.__pose = (m, rect, W, H, name) => {
-  paused = true; fixedSize = true; sizeTo(W, H); VIEWS.check = rect; view = "check";
+  paused = true; fixedSize = true; sizeTo(W, H); VIEWS.check = rect; view = "check"; ctl.posing = true;
+  ctl.restChains = m.chains === "rest";   // (and the pack's tail pendulum as drawn: see settleChains)
   if (m.bg) setBg(m.bg);
-  face.pick = name || null; hold.pick = m.hold || null; hairPick = m.hairTint || null; eyePick = m.eyeTint || null; pickStyle(m.style || null); ctl.eyes = Array.isArray(m.eyeOpen) ? m.eyeOpen[0] : (m.eyeOpen ?? 1);
-  return draw(Object.assign({}, m, { pitch: m.pitch || 0, face: faceAt(0, true, m.vowel ?? null) }));
+  face.pick = name || null; hold.pick = m.hold || null; hairPick = m.hairTint || null; eyePick = m.eyeTint || null; pickStyle(m.style || null);
+  ctl.eyes = Array.isArray(m.eyeOpen) ? (m.eyeOpen[0] + m.eyeOpen[1]) / 2 : (m.eyeOpen ?? 1);
+  const fm = Object.assign({}, m, { pitch: m.pitch || 0, face: faceAt(0, true, m.vowel ?? null) });
+  if (m.gaze && (m.gaze[0] || m.gaze[1])) fm.face.gaze = m.gaze;   // [0, 0] preserves the expression's own look
+  return draw(fm);
 };
+// a fixed pose shows each hanging chain (rig.json chain_hang) settled where the pose carries it, as chainStep leaves it
+// at rest: hanging back down from a raised arm, not turned rigidly with it (Malakor's bell sleeves were wings). Other
+// chains keep the state the live loop was paused in, as every check before this was rendered (settling those too moved
+// whole capes and hair locks at rest, which would shift the checker's calibration). Opt-in, m.chains "rest": those are
+// put at their target too (as drawn, no sway), so the same pose renders the same on every launch (rest-pose diffs)
+function settleChains(m) {
+  for (const c of CH) {
+    if (!c.hang && m.chains !== "rest") continue;
+    const T = chainTarget(c, m), n = c.n;
+    c.x = Float64Array.from(T); c.v = new Float64Array(T.length);
+    if (!c.hang) { c.d.fill(0); continue; }
+    for (let i = 0; i < n; i++) c.d.set(rotP([c.x[2 * i] - c.base[2 * i], c.x[2 * i + 1] - c.base[2 * i + 1]], [0, 0], -c.th), 2 * i);
+  }
+}
 
 // ---- controls -------------------------------------------------------------------------------------------------------
 function press(btn, on) { btn.setAttribute("aria-pressed", on ? "true" : "false"); }
@@ -3822,7 +5090,7 @@ function updateCam() {
     const yaw = Math.atan2(m[8], m[10]);
     const pitch = Math.atan2(m[9], Math.hypot(m[8], m[10]));
     const roll = Math.atan2(m[1], m[0]);
-    ctl.aTarget = clampAbs(-yaw / 0.50, 1);
+    ctl.aTarget = clampAbs(-yaw / (M().camYaw || 0.50), 1);   // (opt-in, motion.camYaw: radians of yours for all of hers)
     ctl.pitchTarget = clampAbs(pitch / 0.40, 1);
     ctl.rollTarget = clampAbs(-roll * 0.75, 0.35);
   }
@@ -3925,65 +5193,229 @@ function wristTurn(s, f) {
   const raw = W.keep * x * x * (3 - 2 * x) * sg * (e + (f.raise || 0) + (f["raise" + s] || 0));
   return 0.85 * Math.tanh(raw / 0.85);   // smooth anatomical wrist limit (~±49°) — prevents folding/spurs
 }
-function armFwd(p, s, f) {   // a point of her arm (canon px) where the elbow, raise, swing and torso put it
+function elbowPivot(J, E, turn) {   // the shader's ELBOW_IN moves the joint to the inside of the bend
+  const x = E[0] - J[0], y = E[1] - J[1], n = 20 * Math.sign(-turn) / (Math.hypot(x, y) || 1);
+  return [E[0] - n * y, E[1] + n * x];
+}
+// An unreachable shortcut through the torso can switch between the two
+// elbow limits. Bound the visible angular speed only during a manual reach.
+function easeArm(A, dt) {
+  const dr = A.raiseTo - A.raise, de = A.elbowTo - A.elbow;
+  const change = Math.max(Math.abs(dr), Math.abs(de));
+  const settling = A.arc && !dragging;
+  // The hand follows ordinary strokes at the normal rate. After release
+  // it catches up a little faster, still under the same angular limit.
+  const t = Math.min(1, (settling ? 12 : 10) * dt, A.arc && change > 0 ? 9 * dt / change : 1);
+  A.raise += dr * t; A.elbow += de * t;
+  if (settling && change <= .01) A.arc = null;
+}
+function armFwd(p, s, f, dx = 0) {   // hanging cloth already receives the shoulder translation in its draw
   const arm = "arm" + s, sg = s === "L" ? 1 : -1, sh = M().shoulder[arm], sf = M().seam[arm], e = f["elbow" + s] || 0;
-  const J = [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]], E = M().elbow[arm];
-  const ax = [E[0] - J[0], E[1] - J[1]], n = 20 * Math.sign(-sg * e) / Math.hypot(...ax);    // (the shader's ELBOW_IN)
-  let q = rotP(p, [E[0] - n * ax[1], E[1] + n * ax[0]], sg * e);
-  q = rotP(q, J, sg * ((f.raise || 0) + (f["raise" + s] || 0)));
-  return torsoFwd(rotP(q, sh, (f[arm] || 0) + sg * (f.lift || 0)), f);
+  const J = ballOf(s), E = M().elbow[arm], th = (f.raise || 0) + (f["raise" + s] || 0), up = ballShift(s, th);
+  let q = rotP(p, elbowPivot(J, E, sg * e), sg * e);
+  q = rotP(q, J, sg * th); q = [q[0] + up[0], q[1] + up[1]];
+  q = rotP(q, sh, (f[arm] || 0) + sg * (f.lift || 0));
+  return torsoFwd([q[0] + dx, q[1]], f);
+}
+// The grip used for cloth can sit at a fingertip, or inside another outfit's
+// sleeve. Grab one wrist radius into the currently visible palm.
+function handPoint(s) {
+  const arm = "arm" + s, cuff = ctl.palmGrip?.[s];
+  if (!cuff) return M().hand[arm];
+  const [x, y, r] = cuff, [ex, ey] = M().elbow[arm];
+  const k = r / (Math.hypot(x - ex, y - ey) || 1);
+  return [x + k * (x - ex), y + k * (y - ey)];
 }
 function reach(s, T) {       // the raise and elbow that put her hand nearest T as an arm can (PUPPET): two bones from the
   const arm = "arm" + s, sg = s === "L" ? 1 : -1, sh = M().shoulder[arm], sf = M().seam[arm], A = ctl.arms[s], Pu = PUPPET;
-  const J0 = [sh[0] + JOINT * sf[0], sh[1] + JOINT * sf[1]], E0 = M().elbow[arm], H0 = M().hand[arm];   // joint, each raise
-  const m = ctl.last, J = m ? torsoFwd(J0, m) : J0, ang = (x, y) => Math.atan2(y, x);                // tried in turn
+  const J0 = ballOf(s), E0 = M().elbow[arm], H0 = handPoint(s);   // joint, each raise
+  // Solve in the arm's plane. Undo the same torso motion, shoulder travel and
+  // swing that took the hand to the pointer before testing a different bend.
+  const m = ctl.lastF || ctl.last, ang = (x, y) => Math.atan2(y, x);
+  const dx = m ? shoulderDX(m.body, sh[0]) : 0;
+  const swing = m ? (m[arm] || 0) + sg * (m.lift || 0) : 0;
+  if (m) {
+    const waist = M().waist;
+    const q = rotP([T[0] - m.lean * (M().footY - T[1]), T[1] - m.bounce], waist, -m.sway);
+    T = rotP([q[0] - dx, waist[1] + (q[1] - waist[1]) / m.breath], sh, -swing);
+    const up = ballShift(s, (m.raise || 0) + (m["raise" + s] || 0)); T = [T[0] - up[0], T[1] - up[1]];   // (the ball as it is now)
+  }
   const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)), ss = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-  const a = Math.hypot(E0[0] - J0[0], E0[1] - J0[1]), b = Math.hypot(H0[0] - E0[0], H0[1] - E0[1]);
-  const pu = ang(E0[0] - J0[0], E0[1] - J0[1]), pf = ang(H0[0] - E0[0], H0[1] - E0[1]);
-  const [fx, fy, fa, fb] = Pu.face, F = m ? torsoFwd([fx, fy], m) : [fx, fy];
+  const ax = E0[0] - J0[0], ay = E0[1] - J0[1], a = Math.hypot(ax, ay), pu = ang(ax, ay);
+  const pf = ang(H0[0] - E0[0], H0[1] - E0[1]);
+  const [fx, fy, fa, fb] = Pu.face, F = rotP([fx + neckDX(m?.body) - dx, fy], sh, -swing);
+  // Solve the shoulder triangle for both inset elbow pivots. Keep the sampled
+  // raises for targets outside the arm's reach, joint limits or face clearance.
+  const exact = [], tx = T[0] - J0[0], ty = T[1] - J0[1], d = Math.hypot(tx, ty);
+  // Near full extension both elbow directions can hit the same pixel. Estimate
+  // the radial slope from the start of the stroke (q = angle from rest). On
+  // an arc the remaining loss of reach is quadratic in the elbow bend.
+  const arc = A.arc ||= { last: 0, q2: 0, q3: 0, qd: 0, far: 0, bend: 0, peak: 0,
+    neutral: Math.abs(A.raiseTo + (m?.raise || 0)) + Math.abs(A.elbowTo) < .04 };
+  const q = wrap(sg * (ang(H0[0] - J0[0], H0[1] - J0[1]) - ang(tx, ty)));
+  const radial = d - Math.hypot(H0[0] - J0[0], H0[1] - J0[1]);
+  const b = Math.hypot(H0[0] - E0[0], H0[1] - E0[1]), k = a * b / (a + b || 1) || 1;
+  const slope = arc.q2 ? arc.qd / arc.q2 : 0, residual = q * slope - radial;
+  const away = Math.abs(q) > Math.abs(arc.last);
+  // Only regularize a pixel-stepped start. Leave precise input and pickups
+  // partway through a pose alone.
+  if (arc.neutral && away && Math.abs(arc.last) > .0001 && Math.abs(q) < .15) {
+    const error = residual / Math.hypot(1, slope / k);
+    arc.noisy ||= error < -.05 || error > .05 + .5 * k * q * q;
+  }
+  const prev = Math.abs(A.elbowTo), rate = arc.noisy ? 2.6 : 2;
+  const start = arc.noisy && arc.last > 0 && q > arc.last
+    ? ss((.52 - prev) / .18) * ss(q / .15) * ss((.65 - A.raiseTo) / .25) : 0;
+  const curve = start ? .5 * k * (1 - arc.q3 / (arc.q2 * q)) : 0;
+  // A fast outward sweep needs room to lift past the shoulder.
+  const foldLead = .9 * ss((.1 - (q - arc.last)) / .05);
+  // Measure extension at the inset pivot, including the opening of a bent resting arm.
+  const restAngle = wrap(sg * (pu - pf)), autoBend = unbendAt(s, A.raiseTo + (m?.raise || 0));
+  const posed = limitElbow(A.elbowTo + autoBend, M().unbend?.[arm]?.close);
+  const straight = Math.abs(restAngle + posed - 20 * Math.sign(posed) / k);
+  const ratio = Math.abs(arc.last) > .06 ? q / arc.last : 0;
+  const follow = autoBend || (ratio < 1 ? prev > .1 : arc.noisy && prev > .25);
+  const through = arc.neutral && ratio > 0 && follow ? ss(1 - straight / .3) : 0;
+  // At full extension the two elbows coincide. On the return, also use the
+  // bend from the widest part of this stroke so a rounded pixel cannot reverse it.
+  const span = Math.abs(arc.far), near = arc.neutral ? ss(1 - straight / .4) : 0;
+  const retrace = span > .02 && q * arc.far >= 0 && Math.abs(q) < span;
+  // A wide sweep can fold late. Ease the bend toward rest as the hand
+  // comes back down. A short sweep stays close to linear.
+  const part = retrace ? q / arc.far : 0;
+  const back = arc.bend * part * (1 - .5 * ss(span) * (1 - part));
+  // For an almost radial drag, the elbow can fold without much change in q.
+  arc.peak = prev < .03 && Math.abs(q) > .06 ? prev : Math.max(arc.peak, prev);
+  const unfolding = arc.peak > prev + .15;
+  const radialFold = Math.abs(q) < .06 && (unfolding || (arc.noisy && A.elbowTo < -.04 && restAngle > 0));
+  if (q !== arc.last) {
+    if (q * arc.last <= 0 || !away) arc.q2 = arc.q3 = arc.qd = 0;
+    arc.q2 += q * q; arc.q3 += q * q * q; arc.qd += q * radial;
+    arc.last = q;
+  }
+  for (const side of [-1, 1]) {
+    const p = elbowPivot(J0, E0, side), x = p[0] - J0[0], y = p[1] - J0[1];
+    const upper = Math.hypot(x, y), lower = Math.hypot(H0[0] - p[0], H0[1] - p[1]);
+    const cos = (upper * upper + d * d - lower * lower) / (2 * upper * d);
+    if (!Number.isFinite(cos) || Math.abs(cos) > 1) continue;
+    const mid = ang(x, y) - ang(tx, ty), spread = Math.acos(cos);
+    for (const angle of [mid - spread, mid + spread]) {
+      const r = wrap(sg * angle) - (m?.raise || 0);
+      if (r >= Pu.raise[0] && r <= Pu.raise[1]) exact.push(r);
+    }
+  }
   let best = null;
-  for (let i = 0; i <= 120; i++) {
-    const raise = Pu.raise[0] + (Pu.raise[1] - Pu.raise[0]) * i / 120, t = pu - sg * raise;
-    const E = [J[0] + a * Math.cos(t), J[1] + a * Math.sin(t)];
+  for (let i = -exact.length; i <= 120; i++) {
+    const raise = i < 0 ? exact[-i - 1] : Pu.raise[0] + (Pu.raise[1] - Pu.raise[0]) * i / 120;
+    const total = raise + (m?.raise || 0), t = pu - sg * total;
+    const E = [J0[0] + a * Math.cos(t), J0[1] + a * Math.sin(t)];
     const out = Pu.out[0] + (Pu.out[1] - Pu.out[0]) * ss((raise - Pu.outAt[0]) / (Pu.outAt[1] - Pu.outAt[0]));
-    const want = wrap(sg * (pf - ang(T[0] - E[0], T[1] - E[1])) - raise);   // (rotP turns by -angle)
+    const opening = unbendAt(s, total);
+    const direction = wrap(sg * (pf - ang(T[0] - E[0], T[1] - E[1])) - total);
+    const pivot = elbowPivot(J0, E0, sg * direction), c = rotP(pivot, J0, sg * total);
+    const want = wrap(sg * (ang(H0[0] - pivot[0], H0[1] - pivot[1]) - ang(T[0] - c[0], T[1] - c[1])) - total) - opening;
     for (const elbow of want > out || want < -Pu.in ? [out, -Pu.in] : [want]) {   // (past either end: the nearer hand)
-      const tf = pf - sg * (raise + elbow), H = [E[0] + b * Math.cos(tf), E[1] + b * Math.sin(tf)];
-      const cost = Math.hypot(H[0] - T[0], H[1] - T[1]) + 600 * Math.max(0, 1 - Math.hypot((H[0] - F[0]) / fa, (H[1] - F[1]) / fb))
-        + Pu.cost * (Math.abs(raise - A.raiseTo) + Math.abs(elbow - A.elbowTo));
+      const bend = limitElbow(elbow + opening, M().unbend?.[arm]?.close);
+      const H = rotP(rotP(H0, elbowPivot(J0, E0, sg * bend), sg * bend), J0, sg * total);
+      // Compare mean arm lift with flexion. Lead a chest fold with the shoulder,
+      // then let the forearm lead on the way up to leave room for an overhead reach.
+      const dr = raise - A.raiseTo - (A.dRaise || 0), de = elbow - A.elbowTo - (A.dElbow || 0);
+      const lead = 1 - 2 * ss((raise + 0.5 * elbow - Math.abs(elbow)) / 0.1);
+      const travel = (dr - lead * Math.abs(de)) ** 2 + de * de;
+      let movement = travel, distance = Math.hypot(H[0] - T[0], H[1] - T[1]);
+      if (arc.noisy) {
+        // Stay on the observed side of the stroke as the shoulder starts to
+        // lift. Give subpixel misses less weight near a straight elbow.
+        if (Math.abs(q) < .5) movement += 20 * Math.min(raise, 0) ** 2;
+        if (prev < .35) distance = Math.hypot(1, distance) - 1;
+        if (start) {
+          const bendSize = Math.abs(elbow);
+          const wrongSide = Math.max(0, -elbow * (q - (elbow > 0 ? 1.25 : foldLead) * bendSize));
+          movement += start * (1.5 * wrongSide + Math.min(0, (bendSize - prev) ** 2 - travel));
+          distance += start * (Math.hypot(1, residual - curve * elbow * elbow) - 1);
+        }
+      }
+      if (near && radialFold) {
+        movement += .12 * near * Math.max(0, (unfolding ? 1 : -1) * (Math.abs(elbow) - prev) + .08);
+        if (unfolding && Math.abs(q) < .006) movement += .12 * near * (raise * raise + elbow * elbow);
+      }
+      if (near && retrace) movement += 2 * near * Math.min(.25, (elbow - back) ** 2);
+      if (through) movement += 4 * through * Math.min(.25, (elbow - ratio * A.elbowTo) ** 2);
+      const cost = distance + 600 * Math.max(0, 1 - Math.hypot((H[0] - F[0]) / fa, (H[1] - F[1]) / fb))
+        + Pu.cost / rate * (1 - Math.exp(-rate * movement));
       if (!best || cost < best.cost) best = { raise, elbow, cost };
     }
   }
+  if (Math.abs(q) > span || q * arc.far < 0 || (Math.abs(q) < .001 && Math.abs(best.elbow) < .1)) {
+    arc.far = q; arc.bend = A.elbowTo;
+  }
+  // Limit prediction after a large pointer move and smooth small changes in event cadence.
+  const next = (prev, delta) => 0.25 * (prev || 0) + 0.75 * Math.max(-0.1, Math.min(0.1, delta));
+  A.dRaise = next(A.dRaise, best.raise - A.raiseTo);
+  A.dElbow = next(A.dElbow, best.elbow - A.elbowTo);
   A.raiseTo = best.raise; A.elbowTo = best.elbow;
 }
-function handNear(e) {       // the hand (R, L) the pointer is on, if it is free to move
+function handNear(e, offset) {       // the hand (R, L) the pointer is on, if it is free to move
   const f = ctl.lastF, T = canonAt(e), held = (f && f.face && f.face.still) || [];
   let near = null, dmin = PUPPET.grab;
   if (f && M().hand) for (const s of ["R", "L"]) {
-    const h = armFwd(M().hand["arm" + s], s, f), d = Math.hypot(h[0] - T[0], h[1] - T[1]);
-    if (!held.includes("arm" + s) && d < dmin) { near = s; dmin = d; }
+    const arm = "arm" + s, dx = shoulderDX(f.body, M().shoulder[arm][0]);
+    const h = armFwd(handPoint(s), s, unbent(f), dx), d = Math.hypot(h[0] - T[0], h[1] - T[1]);
+    if (!held.includes(arm) && d < dmin) {
+      near = s; dmin = d;
+      if (offset) { offset[0] = h[0] - T[0]; offset[1] = h[1] - T[1]; }
+    }
   }
   return near;
 }
-let dragging = false, grabbed = null;
+let dragging = false, grabbed = null, pickup = null;
+const gripOffset = [0, 0];  // keep the wrist where it is when grabbing a fingertip or cuff
 stage.addEventListener("pointerdown", (e) => {
-  dragging = true; stage.setPointerCapture(e.pointerId); grabbed = handNear(e);
-  if (grabbed) { setAuto(false); reach(grabbed, canonAt(e)); stage.style.cursor = "grabbing"; } else aim(e);
+  dragging = true; stage.setPointerCapture(e.pointerId); grabbed = handNear(e, gripOffset);
+  if (grabbed) {
+    const arm = ctl.arms[grabbed];
+    arm.dRaise = arm.dElbow = 0; arm.arc = null;
+    // A running performance poses both arms independently of the manual controls.
+    for (const s in ctl.arms) {
+      ctl.arms[s].raise = ctl.lastF["raise" + s] || 0;
+      ctl.arms[s].elbow = ctl.lastF["elbow" + s] || 0;
+    }
+    arm.raiseTo = arm.raise; arm.elbowTo = arm.elbow;
+    pickup = { point: canonAt(e), raise: arm.raise, elbow: arm.elbow };
+    setAuto(false); stage.style.cursor = "grabbing";
+  } else aim(e);
 });
 stage.addEventListener("pointermove", (e) => {
   if (!dragging) stage.style.cursor = handNear(e) ? "grab" : "";
-  else if (grabbed) reach(grabbed, canonAt(e));
-  else aim(e);
+  else if (grabbed) {
+    const [x, y] = canonAt(e);
+    reach(grabbed, [x + gripOffset[0], y + gripOffset[1]]);
+  } else aim(e);
 });
-const release = () => { dragging = false; grabbed = null; stage.style.cursor = ""; };
-stage.addEventListener("pointerup", release);
+const release = () => { dragging = false; grabbed = null; pickup = null; stage.style.cursor = ""; };
+stage.addEventListener("pointerup", (e) => {
+  // Both bends can end at the same wrist. Dropping the hand back where it
+  // was picked up restores that pose through the usual easing, even mid-wave.
+  if (grabbed) {
+    const [x, y] = canonAt(e);
+    if (Math.hypot(x - pickup.point[0], y - pickup.point[1]) <= PUPPET.grab / 20) {
+      const arm = ctl.arms[grabbed];
+      arm.raiseTo = pickup.raise; arm.elbowTo = pickup.elbow;
+    }
+  }
+  release();
+});
 stage.addEventListener("pointercancel", release);
 
 window.__rigApi = {
   init() {
     if (!window.__ready) return false;
     paused = true; fixedSize = true; bgMode = "transparent"; setAuto(false); simT = 0;
-    face.from = -1; face.next = 9999; face.t = 0; face.eye = [1, 1, 1, 1];
+    face.from = -1; face.next = 9999; face.t = 0; face.eye = [1, 1, 1, 1]; face.blend = null;
+    return true;
+  },
+  perform(score) {   // the show fitted to a song from now on (null: back to the pack's own)
+    ctl.perfScore = score || null; ctl.autoT0 = simT; ctl.auto = true;
     return true;
   },
   render(st, rect, rw, rh, dt, resizeNeeded) {
@@ -3993,12 +5425,13 @@ window.__rigApi = {
       if (glEl) { glEl.style.width = rw + "px"; glEl.style.height = rh + "px"; }
     }
     VIEWS.promo = rect;
-    view = "promo";
+    view = "promo"; ctl.posing = false;
     ctl.aTarget = st.a; ctl.pitchTarget = st.pitch; ctl.rollTarget = st.roll;
     ctl.vowel = st.vowel; ctl.eyes = st.eyes; ctl.liftTarget = st.lift;
     ctl.tailWag = st.tailWag;
-    ctl.arms.R.raiseTo = st.raiseR; ctl.arms.R.elbowTo = st.elbowR;
-    ctl.arms.L.raiseTo = st.raiseL; ctl.arms.L.elbowTo = st.elbowL;
+    const posed = ((P.expr.holds || {})[st.hold] || {}).arms || {};   // (an arm the picked hold poses is the hold's: set
+    if (!("R" in posed)) { ctl.arms.R.raiseTo = st.raiseR; ctl.arms.R.elbowTo = st.elbowR; }   // here too, it eased
+    if (!("L" in posed)) { ctl.arms.L.raiseTo = st.raiseL; ctl.arms.L.elbowTo = st.elbowL; }   // between the two)
     if (st.bounce) ctl.bounceAt = simT;
     face.pick = st.face; hold.pick = st.hold;
     const sub = 3, sdt = dt / sub;

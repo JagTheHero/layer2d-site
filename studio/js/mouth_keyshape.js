@@ -72,6 +72,16 @@
     return { closed: 1 };
   }
 
+  // keyMouth.width (canon px of the closed mouth) or 0.66 of M01's; keyMouth.scale, one number or per preset
+  function targetWidth(opts, mw) {
+    return (opts && typeof opts.width === "number" && opts.width > 8) ? opts.width : (mw * 0.66);
+  }
+  function scaleFor(opts, presetName) {
+    const s = opts && opts.scale;
+    const v = typeof s === "number" ? s : (s && typeof s === "object" && typeof s[presetName] === "number") ? s[presetName] : 1.0;
+    return v > 0.1 ? v : 1.0;
+  }
+
   function createKeyMouth(gl) {
     const prog = gl.createProgram();
     gl.attachShader(prog, compileShader(gl, gl.VERTEX_SHADER, KM_VS));
@@ -92,7 +102,8 @@
     const outTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, outTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, OUT_W, OUT_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);   // mipmapped (again each frame): shrunk to stream size it stays a line, not dots
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -106,6 +117,41 @@
     const sets = Object.create(null);
     let activePreset = null;
     let volEnv = 0;
+    let packKeys = null;   // (setPack) the model's own keys, its keyMouth and M01's width
+
+    function disposeSet(s) {
+      for (const q of Object.values(s.K)) {
+        q.dead = true;
+        gl.deleteTexture(q.tex);
+        gl.deleteBuffer(q.pb);
+        gl.deleteBuffer(q.ub);
+        gl.deleteBuffer(q.ib);
+        gl.deleteVertexArray(q.vao);
+      }
+    }
+
+    // A model's own mouths as keys (pack keyMouth.keys: x/y/w/h and the outline in M01 px about M01's centre, its
+    // png), mapped into a preset's space where they draw at their own size on M01 at that preset's scale
+    function setPack(cfg, m01Layer) {
+      const keys = cfg && cfg.keys && typeof cfg.keys === "object" && Object.keys(cfg.keys).length ? cfg.keys : null;
+      if (!keys && !packKeys) return;
+      for (const nm of Object.keys(sets)) { disposeSet(sets[nm]); delete sets[nm]; }   // (rebuilt as needed, with or without them)
+      activePreset = null;
+      packKeys = keys ? { keys, cfg, mw: Math.max(24, (m01Layer && m01Layer.w) || 90) } : null;
+    }
+
+    function presetKeys(presetName, src) {
+      if (!packKeys) return src.keys;
+      const { keys, cfg, mw } = packKeys, out = Object.assign({}, src.keys);
+      const f = src.ref.w / (targetWidth(cfg, mw) * scaleFor(cfg, presetName)), cx = src.ref.cx, cy = src.ref.cy;
+      const ox = (Array.isArray(cfg.offset) && cfg.offset[0]) || 0, oy = (Array.isArray(cfg.offset) && cfg.offset[1]) || 0;
+      for (const [nm, q] of Object.entries(keys)) {
+        const X = (v) => cx + (v - ox) * f, Y = (v) => cy + (v - oy) * f;
+        out[nm] = { x: X(-q.w / 2), y: Y(-q.h / 2), w: q.w * f, h: q.h * f, xa: X(q.xa), xb: X(q.xb),
+                    U: q.U.map(Y), Lo: q.Lo.map(Y), open: !!q.open, png: q.png };
+      }
+      return out;
+    }
 
     function buildPreset(presetName) {
       const src = PRESETS[presetName];
@@ -117,10 +163,11 @@
       const names = [];
       const pending = [];
       let loadedCount = 0;
-      const totalCount = Object.keys(src.keys).length;
+      const keys = presetKeys(presetName, src);
+      const totalCount = Object.keys(keys).length;
 
-      for (const nm of Object.keys(src.keys)) {
-        const km = src.keys[nm];
+      for (const nm of Object.keys(keys)) {
+        const km = keys[nm];
         const N = km.U.length;
         const U = Float32Array.from(km.U);
         const Lo = Float32Array.from(km.Lo);
@@ -188,6 +235,7 @@
 
         const im = new Image();
         im.onload = () => {
+          if (entry.dead) return;
           const prevFlip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
           const prevPre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
           const prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D);
@@ -214,15 +262,17 @@
       const N = K.closed.N;
       const W = Object.create(null);
       const exW = Object.create(null);
+      const Wt = Object.create(null);   // (exprHold) the art's weights
       for (const nm of names) {
         W[nm] = nm === "closed" ? 1 : 0;
         exW[nm] = nm === "closed" ? 1 : 0;
+        Wt[nm] = nm === "closed" ? 1 : 0;
       }
       const setObj = {
         name: presetName,
         sharp: src.sharp || 0,
         ref: src.ref,
-        K, names, N, W, exW,
+        K, names, N, W, exW, Wt,
         cur: { xa: K.closed.xa, xb: K.closed.xb, U: new Float32Array(N), Lo: new Float32Array(N) },
         ready: false,
         _waiters: [],
@@ -290,6 +340,10 @@
         se += exW[nm];
       }
       for (const nm of names) kmT[nm] = exW[nm] / (se || 1);
+      // (pack keyMouth.hold) while talking, the expression keeps this share of its shape (not of its art)
+      const holdK = clamp((input && input.exprHold) || 0, 0, 1);
+      const kmT0 = holdK > 0 ? Object.assign(Object.create(null), kmT) : null;
+      let spV = 0;
 
       // 2. Live speech (continuous LPC probs OR discrete vowel OR webcam blendshapes)
       const hasProbs = input && input.probs && typeof input.probs === "object";
@@ -304,7 +358,7 @@
         const vs = wA + wI + wU + wE + wO;
         const v = clamp(Math.pow(Math.max(volEnv, 0.35), 0.55) * (1 - (p.X || 0) * 0.85), 0, 1);
         if (v > 0.02 && vs > 0.01) {
-          for (const nm of names) kmT[nm] *= 1 - v;
+          spV = v; for (const nm of names) kmT[nm] *= nm === "closed" ? 1 - v : 1 - v * (1 - holdK);
           kmT.a = (kmT.a || 0) + v * (wA / vs);
           kmT.i = (kmT.i || 0) + v * (wI / vs);
           kmT.u = (kmT.u || 0) + v * (wU / vs);
@@ -316,7 +370,7 @@
         const vk = String(input.vowel).toLowerCase();
         if (K[vk]) {
           const v = input.volume !== undefined ? clamp(Math.pow(Math.max(volEnv, 0.55), 0.55), 0, 1) : 1.0;
-          for (const nm of names) kmT[nm] *= 1 - v;
+          spV = v; for (const nm of names) kmT[nm] *= nm === "closed" ? 1 - v : 1 - v * (1 - holdK);
           kmT[vk] = (kmT[vk] || 0) + v;
           speechApplied = true;
         }
@@ -335,7 +389,7 @@
           const vs = wA + wO + wU + wI + wE;
           const v = clamp(Math.max(jaw, funnel * 0.85, pucker * 0.85), 0, 1);
           if (vs > 0.01 && v > 0.04) {
-            for (const nm of names) kmT[nm] *= 1 - v;
+            spV = v; for (const nm of names) kmT[nm] *= nm === "closed" ? 1 - v : 1 - v * (1 - holdK);
             kmT.a = (kmT.a || 0) + v * (wA / vs);
             kmT.o = (kmT.o || 0) + v * (wO / vs);
             kmT.u = (kmT.u || 0) + v * (wU / vs);
@@ -377,6 +431,13 @@
         sw += W[nm];
       }
       for (const nm of names) W[nm] /= sw || 1;
+      let Wt = W;                       // the art's weights: held, the expression's own shape stays, its art goes
+      if (holdK > 0) {
+        Wt = S.Wt; let st = 0, swt = 0; const tt = Object.create(null);
+        for (const nm of names) { tt[nm] = Math.max(0, (kmT[nm] || 0) - (nm !== "closed" ? (kmT0[nm] || 0) * spV * holdK : 0)); st += tt[nm]; }
+        for (const nm of names) { const tg = st > 1e-4 ? tt[nm] / st : (nm === "closed" ? 1 : 0); Wt[nm] += (tg - Wt[nm]) * kw; swt += Wt[nm]; }
+        for (const nm of names) Wt[nm] /= swt || 1;
+      } else for (const nm of names) S.Wt[nm] = W[nm];
 
       // 4. Linearly blend contour geometry (xa, xb, U[33], Lo[33])
       cur.xa = 0; cur.xb = 0; cur.U.fill(0); cur.Lo.fill(0);
@@ -394,13 +455,14 @@
       }
 
       // 5. Decoupled texture weights: open/closed smoothstep + mouthKeySharp
+      if (Wt !== W) { wo = 0; wl = 0; for (const nm of names) { if (K[nm].open) wo += Wt[nm]; else wl += Wt[nm]; } }
       const fOpen = sstep(0.03, 0.20, wo);
       for (const nm of names) {
         const q = K[nm];
-        q.wi = q.open ? (wo > 1e-4 ? (W[nm] / wo) * fOpen : 0) : (wl > 1e-4 ? (W[nm] / wl) * (1 - fOpen) : 0);
+        q.wi = q.open ? (wo > 1e-4 ? (Wt[nm] / wo) * fOpen : 0) : (wl > 1e-4 ? (Wt[nm] / wl) * (1 - fOpen) : 0);
       }
-      if (wl <= 1e-4 && wo > 1e-4) for (const nm of names) if (K[nm].open) K[nm].wi = W[nm] / wo;
-      if (wo <= 1e-4) for (const nm of names) if (!K[nm].open) K[nm].wi = W[nm] / (wl || 1);
+      if (wl <= 1e-4 && wo > 1e-4) for (const nm of names) if (K[nm].open) K[nm].wi = Wt[nm] / wo;
+      if (wo <= 1e-4) for (const nm of names) if (!K[nm].open) K[nm].wi = Wt[nm] / (wl || 1);
       const sharp = (input && typeof input.sharp === "number") ? input.sharp : S.sharp;
       if (sharp > 0) {
         let so = 0, sp = 0;
@@ -516,6 +578,8 @@
       // Restore caller WebGL2 state cleanly
       gl.bindVertexArray(prevVao);
       gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo);
+      gl.bindTexture(gl.TEXTURE_2D, outTex);
+      gl.generateMipmap(gl.TEXTURE_2D);
       gl.viewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
       gl.useProgram(prevProg);
       gl.blendFuncSeparate(prevBlendSrcRgb, prevBlendDstRgb, prevBlendSrcA, prevBlendDstA);
@@ -525,9 +589,7 @@
 
     function makePiece(m01Layer, id, opts) {
       const mw = Math.max(24, (m01Layer && m01Layer.w) || 90);
-      const targetW = (opts && typeof opts.width === "number" && opts.width > 8) ? opts.width : (mw * 0.66);
-      const mult = (opts && typeof opts.scale === "number" && opts.scale > 0.1) ? opts.scale : 1.0;
-      const scale = REF_CLOSED_W / Math.max(16, targetW * mult);
+      const scale = REF_CLOSED_W / Math.max(16, targetWidth(opts, mw) * scaleFor(opts, activePreset && activePreset.name));
       const ox = (opts && Array.isArray(opts.offset) && opts.offset[0]) || 0;
       const oy = (opts && Array.isArray(opts.offset) && opts.offset[1]) || 0;
       // Align the closed-mouth center (OUT_CX, OUT_CY) onto M01's center (0, 0) + optional canvas-px offset.
@@ -549,15 +611,7 @@
       gl.deleteTexture(outTex);
       gl.deleteFramebuffer(outFbo);
       gl.deleteProgram(prog);
-      for (const s of Object.values(sets)) {
-        for (const q of Object.values(s.K)) {
-          gl.deleteTexture(q.tex);
-          gl.deleteBuffer(q.pb);
-          gl.deleteBuffer(q.ub);
-          gl.deleteBuffer(q.ib);
-          gl.deleteVertexArray(q.vao);
-        }
-      }
+      for (const s of Object.values(sets)) disposeSet(s);
     }
 
     return {
@@ -566,6 +620,7 @@
       whenReady,
       stepAndDraw,
       makePiece,
+      setPack,
       dispose,
       isReady: (mode) => {
         const pname = resolvePresetName(mode);

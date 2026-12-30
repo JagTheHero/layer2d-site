@@ -22,6 +22,7 @@
   uniform vec2 uYawShift;
   uniform vec3 uMove;      // (dx, dy, rotRad)
   uniform float uRoll;
+  uniform float uHeadDX;
   uniform vec2 uHeadPivot;
   uniform float uBreath;
   uniform float uSway;
@@ -64,6 +65,7 @@
 
     // Exact Layer2D forward head/torso motion chain (roll -> breath -> sway -> bounce -> lean)
     if (uRoll != 0.0) c = rotGLSL(c, uHeadPivot, uRoll);
+    c.x += uHeadDX;
     if (uBreath != 1.0) c.y = uWaist.y + (c.y - uWaist.y) * uBreath;
     if (uSway != 0.0) c = rotGLSL(c, uWaist, uSway);
     c.y += uBounce;
@@ -71,7 +73,7 @@
 
     vec2 n = (c - uView.xy) / max(vec2(1e-4), uView.zw - uView.xy);
     // Larger z2 is closer to camera -> smaller NDC z passes gl.LEQUAL depth test
-    float ndcZ = clamp(-z2 / 550.0, -0.98, 0.98);
+    float ndcZ = clamp(-z2 / max(uFocal, 550.0), -0.999, 0.999);
     gl_Position = vec4(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0, ndcZ, 1.0);
     vUv = aUv;
     vInner = aInner;
@@ -123,7 +125,7 @@
 
   void main() {
     vec4 c = texture(uMeshTex, vUv);
-    float ringA = c.a;
+    float ringA = 0.0;
 
     if (uOutlineRad > 0.05 && c.a < 0.995) {
       // 12-tap outer ring + 6-tap inner ring for silky uniform anti-aliased anime ink contour
@@ -408,6 +410,7 @@
         gl.uniform3f(m3d.U.uMove, 0, 0, 0);
       }
       gl.uniform1f(m3d.U.uRoll, roll);
+      gl.uniform1f(m3d.U.uHeadDX, opts.headDX || 0);
       gl.uniform2f(m3d.U.uHeadPivot, headPivot[0], headPivot[1]);
       gl.uniform1f(m3d.U.uBreath, m.breath || 1.0);
       gl.uniform1f(m3d.U.uSway, m.sway || 0);
@@ -418,10 +421,20 @@
       gl.uniform3f(m3d.U.uInnerColor, innerCol[0], innerCol[1], innerCol[2]);
 
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, texObj);
       gl.uniform1i(m3d.U.uTex, 0);
-
-      gl.drawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_SHORT, 0);
+      if (spec.materials?.length) {
+        // Parts share a depth buffer and one silhouette, even where the near horn crosses the visor.
+        let offset = 0;
+        for (const part of spec.materials) {
+          const count = 3 * part.triangles;
+          gl.bindTexture(gl.TEXTURE_2D, opts.textures[part.id]);
+          gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset);
+          offset += count * Uint16Array.BYTES_PER_ELEMENT;
+        }
+      } else {
+        gl.bindTexture(gl.TEXTURE_2D, texObj);
+        gl.drawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_SHORT, 0);
+      }
 
       if (fboState.useMsaa) {
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fboState.msaaFb);
@@ -439,7 +452,7 @@
 
       const pxPerCan = W / Math.max(1.0, vw[2] - vw[0]);
       const baseOutline = spec.outlinePx ?? 2.1;
-      const outlineRad = alphaOnly ? 0.0 : Math.max(1.15, Math.min(3.8, baseOutline * pxPerCan * 1.45));
+      const outlineRad = alphaOnly || baseOutline <= 0 ? 0.0 : Math.max(1.15, Math.min(3.8, baseOutline * pxPerCan * 1.45));
       const outCol = spec.outlineColor || [0.08, 0.09, 0.12];
 
       gl.useProgram(comp.prog);

@@ -72,6 +72,31 @@
     return { closed: 1 };
   }
 
+  // keyMouth.width (canon px of the closed mouth) or 0.66 of M01's; keyMouth.scale, one number or per preset
+  function targetWidth(opts, mw) {
+    return (opts && typeof opts.width === "number" && opts.width > 8) ? opts.width : (mw * 0.66);
+  }
+  // How far a model's own keys reach from the mouth window's centre (M01's centre + keyMouth.offset), canvas px
+  function packExtent(keys, cfg) {
+    const ox = (Array.isArray(cfg.offset) && cfg.offset[0]) || 0, oy = (Array.isArray(cfg.offset) && cfg.offset[1]) || 0;
+    let x = 0, up = 0, down = 0;
+    for (const q of Object.values(keys)) {
+      for (const v of [-q.w / 2, q.w / 2, q.xa, q.xb]) if (Number.isFinite(v)) x = Math.max(x, Math.abs(v - ox));
+      for (const v of [-q.h / 2, q.h / 2, ...(q.U || []), ...(q.Lo || [])]) {
+        if (!Number.isFinite(v)) continue;
+        up = Math.max(up, oy - v);
+        down = Math.max(down, v - oy);
+      }
+    }
+    return { x, up, down };
+  }
+
+  function scaleFor(opts, presetName) {
+    const s = opts && opts.scale;
+    const v = typeof s === "number" ? s : (s && typeof s === "object" && typeof s[presetName] === "number") ? s[presetName] : 1.0;
+    return v > 0.1 ? v : 1.0;
+  }
+
   function createKeyMouth(gl) {
     const prog = gl.createProgram();
     gl.attachShader(prog, compileShader(gl, gl.VERTEX_SHADER, KM_VS));
@@ -86,13 +111,20 @@
     const uTex = gl.getUniformLocation(prog, "uTex");
     const uAlpha = gl.getUniformLocation(prog, "uAlpha");
 
-    // Output FBO & premultiplied RGBA texture (320x256)
+    // Supersample only the offscreen texture. Keep contour, window and piece units fixed.
+    let renderScale = 1;
+    function allocateOutput() {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, OUT_W * renderScale, OUT_H * renderScale,
+                    0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+
     const prevFbInit = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     const prevTexInit = gl.getParameter(gl.TEXTURE_BINDING_2D);
     const outTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, outTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, OUT_W, OUT_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    allocateOutput();
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -106,6 +138,65 @@
     const sets = Object.create(null);
     let activePreset = null;
     let volEnv = 0;
+    let opening = 0;       // (stepAndDraw) the drawn opening, 0 closed .. 1 the 'a' key's; opening() reads it
+    let packKeys = null;   // (setPack) the model's own keys, its keyMouth and M01's width
+
+    function disposeSet(s) {
+      for (const q of Object.values(s.K)) {
+        q.dead = true;
+        gl.deleteTexture(q.tex);
+        gl.deleteBuffer(q.pb);
+        gl.deleteBuffer(q.ub);
+        gl.deleteBuffer(q.ib);
+        gl.deleteVertexArray(q.vao);
+      }
+    }
+
+    // A model's own mouths as keys (pack keyMouth.keys: x/y/w/h and the outline in M01 px about M01's centre, its
+    // png), mapped into a preset's space where they draw at their own size on M01 at that preset's scale
+    function setPack(cfg, m01Layer) {
+      const next = cfg?.renderScale === 2 || cfg?.renderScale === 3 ? cfg.renderScale : 1;
+      if (renderScale !== next) {
+        const prev = gl.getParameter(gl.TEXTURE_BINDING_2D);
+        gl.bindTexture(gl.TEXTURE_2D, outTex);
+        renderScale = next;
+        allocateOutput();
+        gl.bindTexture(gl.TEXTURE_2D, prev);
+      }
+      const keys = cfg && cfg.keys && typeof cfg.keys === "object" && Object.keys(cfg.keys).length ? cfg.keys : null;
+      if (!keys && !packKeys) return;
+      for (const nm of Object.keys(sets)) { disposeSet(sets[nm]); delete sets[nm]; }   // (rebuilt as needed, with or without them)
+      activePreset = null;
+      packKeys = keys ? { keys, cfg, mw: Math.max(24, (m01Layer && m01Layer.w) || 90), ext: packExtent(keys, cfg) } : null;
+    }
+
+    function presetKeys(src, f) {
+      if (!packKeys) return src.keys;
+      const { keys, cfg } = packKeys, out = Object.assign({}, src.keys);
+      const cx = src.ref.cx, cy = src.ref.cy;
+      const ox = (Array.isArray(cfg.offset) && cfg.offset[0]) || 0, oy = (Array.isArray(cfg.offset) && cfg.offset[1]) || 0;
+      for (const [nm, q] of Object.entries(keys)) {
+        const X = (v) => cx + (v - ox) * f, Y = (v) => cy + (v - oy) * f;
+        out[nm] = { x: X(-q.w / 2), y: Y(-q.h / 2), w: q.w * f, h: q.h * f, xa: X(q.xa), xb: X(q.xb),
+                    U: q.U.map(Y), Lo: q.Lo.map(Y), open: !!q.open, png: q.png };
+      }
+      return out;
+    }
+
+    // The render window spans +-T canvas px across, 0.675 T above and 0.925 T below M01's centre, where T is the
+    // closed mouth's width (keyMouth.width, default 0.66 x M01's). A model whose own open mouths reach further than
+    // that (a small rest mouth, a wide laugh) would be cropped into a box, so widen the window by this factor to fit
+    // its keys plus the stroke pad. The mapping is unchanged: keys keep their size, preset mouths keep theirs.
+    function windowFactor(presetName, src) {
+      if (!packKeys) return 1;
+      const T = targetWidth(packKeys.cfg, packKeys.mw) * scaleFor(packKeys.cfg, presetName);
+      const pad = T / Math.max(1, src.ref.w);   // preset px -> canvas px
+      const { x, up, down } = packKeys.ext;
+      return Math.max(1,
+        (x + PADX * pad) / (T * (OUT_W * 0.5) / REF_CLOSED_W),
+        (up + PADY * pad) / (T * OUT_CY / REF_CLOSED_W),
+        (down + PADY * pad) / (T * (OUT_H - OUT_CY) / REF_CLOSED_W));
+    }
 
     function buildPreset(presetName) {
       const src = PRESETS[presetName];
@@ -117,10 +208,12 @@
       const names = [];
       const pending = [];
       let loadedCount = 0;
-      const totalCount = Object.keys(src.keys).length;
+      const traceScale = packKeys ? src.ref.w / (targetWidth(packKeys.cfg, packKeys.mw) * scaleFor(packKeys.cfg, presetName)) : 1;
+      const keys = presetKeys(src, traceScale);
+      const totalCount = Object.keys(keys).length;
 
-      for (const nm of Object.keys(src.keys)) {
-        const km = src.keys[nm];
+      for (const nm of Object.keys(keys)) {
+        const km = keys[nm];
         const N = km.U.length;
         const U = Float32Array.from(km.U);
         const Lo = Float32Array.from(km.Lo);
@@ -188,6 +281,7 @@
 
         const im = new Image();
         im.onload = () => {
+          if (entry.dead) return;
           const prevFlip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
           const prevPre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
           const prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D);
@@ -214,15 +308,18 @@
       const N = K.closed.N;
       const W = Object.create(null);
       const exW = Object.create(null);
+      const Wt = Object.create(null);   // (exprHold) the art's weights
       for (const nm of names) {
         W[nm] = nm === "closed" ? 1 : 0;
         exW[nm] = nm === "closed" ? 1 : 0;
+        Wt[nm] = nm === "closed" ? 1 : 0;
       }
       const setObj = {
         name: presetName,
         sharp: src.sharp || 0,
-        ref: src.ref,
-        K, names, N, W, exW,
+        ref: src.ref, traceScale,
+        win: windowFactor(presetName, src),
+        K, names, N, W, exW, Wt,
         cur: { xa: K.closed.xa, xb: K.closed.xb, U: new Float32Array(N), Lo: new Float32Array(N) },
         ready: false,
         _waiters: [],
@@ -269,7 +366,7 @@
       return new Promise((resolve) => { S._waiters.push(resolve); });
     }
 
-    function stepAndDraw(mode, input, dt) {
+    function stepAndDraw(mode, input, dt, glState) {
       const S = ensurePreset(mode);
       if (!S || !S.ready) return null;
       const snap = !!(input && input.snap);
@@ -290,6 +387,10 @@
         se += exW[nm];
       }
       for (const nm of names) kmT[nm] = exW[nm] / (se || 1);
+      // (pack keyMouth.hold) while talking, the expression keeps this share of its shape (not of its art)
+      const holdK = clamp((input && input.exprHold) || 0, 0, 1);
+      const kmT0 = holdK > 0 ? Object.assign(Object.create(null), kmT) : null;
+      let spV = 0;
 
       // 2. Live speech (continuous LPC probs OR discrete vowel OR webcam blendshapes)
       const hasProbs = input && input.probs && typeof input.probs === "object";
@@ -304,7 +405,7 @@
         const vs = wA + wI + wU + wE + wO;
         const v = clamp(Math.pow(Math.max(volEnv, 0.35), 0.55) * (1 - (p.X || 0) * 0.85), 0, 1);
         if (v > 0.02 && vs > 0.01) {
-          for (const nm of names) kmT[nm] *= 1 - v;
+          spV = v; for (const nm of names) kmT[nm] *= nm === "closed" ? 1 - v : 1 - v * (1 - holdK);
           kmT.a = (kmT.a || 0) + v * (wA / vs);
           kmT.i = (kmT.i || 0) + v * (wI / vs);
           kmT.u = (kmT.u || 0) + v * (wU / vs);
@@ -316,7 +417,7 @@
         const vk = String(input.vowel).toLowerCase();
         if (K[vk]) {
           const v = input.volume !== undefined ? clamp(Math.pow(Math.max(volEnv, 0.55), 0.55), 0, 1) : 1.0;
-          for (const nm of names) kmT[nm] *= 1 - v;
+          spV = v; for (const nm of names) kmT[nm] *= nm === "closed" ? 1 - v : 1 - v * (1 - holdK);
           kmT[vk] = (kmT[vk] || 0) + v;
           speechApplied = true;
         }
@@ -335,7 +436,7 @@
           const vs = wA + wO + wU + wI + wE;
           const v = clamp(Math.max(jaw, funnel * 0.85, pucker * 0.85), 0, 1);
           if (vs > 0.01 && v > 0.04) {
-            for (const nm of names) kmT[nm] *= 1 - v;
+            spV = v; for (const nm of names) kmT[nm] *= nm === "closed" ? 1 - v : 1 - v * (1 - holdK);
             kmT.a = (kmT.a || 0) + v * (wA / vs);
             kmT.o = (kmT.o || 0) + v * (wO / vs);
             kmT.u = (kmT.u || 0) + v * (wU / vs);
@@ -377,6 +478,13 @@
         sw += W[nm];
       }
       for (const nm of names) W[nm] /= sw || 1;
+      let Wt = W;                       // the art's weights: held, the expression's own shape stays, its art goes
+      if (holdK > 0) {
+        Wt = S.Wt; let st = 0, swt = 0; const tt = Object.create(null);
+        for (const nm of names) { tt[nm] = Math.max(0, (kmT[nm] || 0) - (nm !== "closed" ? (kmT0[nm] || 0) * spV * holdK : 0)); st += tt[nm]; }
+        for (const nm of names) { const tg = st > 1e-4 ? tt[nm] / st : (nm === "closed" ? 1 : 0); Wt[nm] += (tg - Wt[nm]) * kw; swt += Wt[nm]; }
+        for (const nm of names) Wt[nm] /= swt || 1;
+      } else for (const nm of names) S.Wt[nm] = W[nm];
 
       // 4. Linearly blend contour geometry (xa, xb, U[33], Lo[33])
       cur.xa = 0; cur.xb = 0; cur.U.fill(0); cur.Lo.fill(0);
@@ -392,15 +500,30 @@
         }
         if (q.open) wo += w; else wl += w;
       }
+      // Measure the eased lips, optionally excluding fixed teeth or tusks at the corners.
+      const span = input?.jawSpan, range = input?.jawRange;
+      let first = Math.ceil(span?.[0] * (N - 1)), last = Math.floor(span?.[1] * (N - 1));
+      if (!(first >= 0 && first <= last && last < N)) { first = 0; last = N - 1; }
+      const gap = (q) => { let g = 0; for (let i = first; i <= last; i++) g = Math.max(g, q.Lo[i] - q.U[i]); return g; };
+      if (S.gapFirst !== first || S.gapLast !== last) {
+        S.gapFirst = first; S.gapLast = last;
+        S.gapShut = K.closed ? gap(K.closed) : 0;
+        S.gapWide = K.a ? gap(K.a) : Math.max(0, ...names.map((nm) => gap(K[nm])));
+      }
+      const calibrated = Array.isArray(range) && Number.isFinite(range[0]) && Number.isFinite(range[1]) && range[0] >= 0 && range[1] > range[0];
+      const shut = calibrated ? range[0] * S.traceScale : S.gapShut;
+      const wide = calibrated ? range[1] * S.traceScale : S.gapWide;
+      opening = clamp((gap(cur) - shut) / Math.max(1e-3, wide - shut), 0, 1);
 
       // 5. Decoupled texture weights: open/closed smoothstep + mouthKeySharp
+      if (Wt !== W) { wo = 0; wl = 0; for (const nm of names) { if (K[nm].open) wo += Wt[nm]; else wl += Wt[nm]; } }
       const fOpen = sstep(0.03, 0.20, wo);
       for (const nm of names) {
         const q = K[nm];
-        q.wi = q.open ? (wo > 1e-4 ? (W[nm] / wo) * fOpen : 0) : (wl > 1e-4 ? (W[nm] / wl) * (1 - fOpen) : 0);
+        q.wi = q.open ? (wo > 1e-4 ? (Wt[nm] / wo) * fOpen : 0) : (wl > 1e-4 ? (Wt[nm] / wl) * (1 - fOpen) : 0);
       }
-      if (wl <= 1e-4 && wo > 1e-4) for (const nm of names) if (K[nm].open) K[nm].wi = W[nm] / wo;
-      if (wo <= 1e-4) for (const nm of names) if (!K[nm].open) K[nm].wi = W[nm] / (wl || 1);
+      if (wl <= 1e-4 && wo > 1e-4) for (const nm of names) if (K[nm].open) K[nm].wi = Wt[nm] / wo;
+      if (wo <= 1e-4) for (const nm of names) if (!K[nm].open) K[nm].wi = Wt[nm] / (wl || 1);
       const sharp = (input && typeof input.sharp === "number") ? input.sharp : S.sharp;
       if (sharp > 0) {
         let so = 0, sp = 0;
@@ -415,19 +538,40 @@
           }
         }
       }
+      // (opt-in, pack keyMouth.oneMouth: a vowel key's name) the vowels as one drawing bent into each shape (keyforms):
+      // their outlines still blend, but only that key's art is drawn, on the blended outline (own drawings per vowel
+      // crossfaded: one mouth faded into another). While talking it draws every open mouth (the face's held shape too);
+      // a face's own open drawing (Happy's smile, Pout's U) comes back after 0.35 s quiet, once per phrase, not on
+      // every softer syllable
+      const one = input && input.oneMouth && K[input.oneMouth] ? input.oneMouth : null;
+      if (one) {
+        S.quiet = spV > 0 ? 0 : snap ? 0.35 : (S.quiet ?? 0.35) + safeDt;
+        const tg = S.quiet < 0.35 ? 1 : 0;
+        S.talk = snap ? tg : (S.talk || 0) + (tg - (S.talk || 0)) * (1 - Math.exp(-safeDt * 12));
+        let s = 0;
+        for (const nm of names) {
+          const q = K[nm];
+          if (!q.open || nm === one || q.wi <= 0) continue;
+          const own = VOWEL_KEYS.includes(nm) ? Math.min(q.wi, exW[nm] / (se || 1)) : q.wi;   // the face's share
+          const keep = own * (1 - S.talk);
+          s += q.wi - keep; q.wi = keep;
+        }
+        K[one].wi += s;
+      }
 
       // 6. Render into offscreen premultiplied FBO (ONE, ONE additive blend -> zero skin bleed)
-      const prevFbo = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-      const prevProg = gl.getParameter(gl.CURRENT_PROGRAM);
-      const prevVp = gl.getParameter(gl.VIEWPORT);
-      const prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
-      const prevBlendSrcRgb = gl.getParameter(gl.BLEND_SRC_RGB);
-      const prevBlendDstRgb = gl.getParameter(gl.BLEND_DST_RGB);
-      const prevBlendSrcA = gl.getParameter(gl.BLEND_SRC_ALPHA);
-      const prevBlendDstA = gl.getParameter(gl.BLEND_DST_ALPHA);
-      const prevActive = gl.getParameter(gl.ACTIVE_TEXTURE);
+      // When the caller supplies known GL state (`glState`), skip all 9 synchronous gl.getParameter() IPC round-trips!
+      const prevFbo = glState ? glState.fbo : gl.getParameter(gl.FRAMEBUFFER_BINDING);
+      const prevProg = glState ? glState.prog : gl.getParameter(gl.CURRENT_PROGRAM);
+      const prevVp = glState ? glState.vp : gl.getParameter(gl.VIEWPORT);
+      const prevVao = glState ? glState.vao : gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+      const prevBlendSrcRgb = glState ? glState.blendSrcRgb : gl.getParameter(gl.BLEND_SRC_RGB);
+      const prevBlendDstRgb = glState ? glState.blendDstRgb : gl.getParameter(gl.BLEND_DST_RGB);
+      const prevBlendSrcA = glState ? glState.blendSrcA : gl.getParameter(gl.BLEND_SRC_ALPHA);
+      const prevBlendDstA = glState ? glState.blendDstA : gl.getParameter(gl.BLEND_DST_ALPHA);
+      const prevActive = glState ? glState.activeTex : gl.getParameter(gl.ACTIVE_TEXTURE);
 
-      const scaleToOut = REF_CLOSED_W / Math.max(1, S.ref.w);
+      const scaleToOut = REF_CLOSED_W / (Math.max(1, S.ref.w) * (S.win || 1));
       const halfW = (OUT_W * 0.5) / scaleToOut;
       const halfH = (OUT_H * 0.5) / scaleToOut;
       const viewCx = S.ref.cx;
@@ -454,7 +598,7 @@
       const shiftPx = shiftAway * refW * ay * sgnYaw;
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
-      gl.viewport(0, 0, OUT_W, OUT_H);
+      gl.viewport(0, 0, OUT_W * renderScale, OUT_H * renderScale);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(prog);
@@ -516,6 +660,8 @@
       // Restore caller WebGL2 state cleanly
       gl.bindVertexArray(prevVao);
       gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo);
+      gl.bindTexture(gl.TEXTURE_2D, outTex);
+      gl.generateMipmap(gl.TEXTURE_2D);
       gl.viewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
       gl.useProgram(prevProg);
       gl.blendFuncSeparate(prevBlendSrcRgb, prevBlendDstRgb, prevBlendSrcA, prevBlendDstA);
@@ -525,9 +671,8 @@
 
     function makePiece(m01Layer, id, opts) {
       const mw = Math.max(24, (m01Layer && m01Layer.w) || 90);
-      const targetW = (opts && typeof opts.width === "number" && opts.width > 8) ? opts.width : (mw * 0.66);
-      const mult = (opts && typeof opts.scale === "number" && opts.scale > 0.1) ? opts.scale : 1.0;
-      const scale = REF_CLOSED_W / Math.max(16, targetW * mult);
+      const scale = REF_CLOSED_W / (Math.max(16, targetWidth(opts, mw) * scaleFor(opts, activePreset && activePreset.name))
+        * ((activePreset && activePreset.win) || 1));
       const ox = (opts && Array.isArray(opts.offset) && opts.offset[0]) || 0;
       const oy = (opts && Array.isArray(opts.offset) && opts.offset[1]) || 0;
       // Align the closed-mouth center (OUT_CX, OUT_CY) onto M01's center (0, 0) + optional canvas-px offset.
@@ -549,15 +694,7 @@
       gl.deleteTexture(outTex);
       gl.deleteFramebuffer(outFbo);
       gl.deleteProgram(prog);
-      for (const s of Object.values(sets)) {
-        for (const q of Object.values(s.K)) {
-          gl.deleteTexture(q.tex);
-          gl.deleteBuffer(q.pb);
-          gl.deleteBuffer(q.ub);
-          gl.deleteBuffer(q.ib);
-          gl.deleteVertexArray(q.vao);
-        }
-      }
+      for (const s of Object.values(sets)) disposeSet(s);
     }
 
     return {
@@ -565,7 +702,9 @@
       ensurePreset,
       whenReady,
       stepAndDraw,
+      opening: () => opening,
       makePiece,
+      setPack,
       dispose,
       isReady: (mode) => {
         const pname = resolvePresetName(mode);

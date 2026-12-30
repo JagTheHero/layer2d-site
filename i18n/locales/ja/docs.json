@@ -13,10 +13,9 @@
   "docs.toc.obs": "OBS",
   "docs.toc.params": "URL パラメータ",
   "docs.toc.cli": "CLI",
-
   "docs.agentKit.heading": "エージェントスキル＆ダウンロード可能なテストキット",
   "docs.agentKit.p1Html": "AI コーディングエージェントや開発者は、自己完結型のテストキット（オフライン WebGL2 Player、依存関係ゼロのバリデータ CLI、スタータービルダー、Playwright ビジュアル QA ランナー、<code>SKILL.md</code>）をダウンロードし、Studio やリポジトリのクローンなしで <code>.l2d</code> アバターの構築＋テストを行えます。",
-  "docs.agentKit.p2Html": "<strong>推奨フロンティアモデル:</strong> 多層リギングとビジュアル QA には高精度な空間推論が必要です。<strong>GPT-6.2 Sol / Astra、Claude Opus 5.5 / Fable 5.2、または Gemini 4 Neon のみ</strong>を推奨します — より小規模または旧世代のモデルでは通常うまくいきません。",
+  "docs.agentKit.p2Html": "<strong>推奨フロンティアモデル:</strong> 多層リギングとビジュアル QA には高精度な空間推論が必要です。<strong>GPT-6.2 Sol / Astra、Claude Opus 5.6 / Fable 5.2、または Gemini 4 Neon のみ</strong>を推奨します — より小規模または旧世代のモデルでは通常うまくいきません。",
   "docs.agentKit.p3Html": "<strong>レイヤー分けキャラクターアートの生成:</strong> <strong>Codex</strong>（内蔵画像生成）、<strong>Grok</strong>（Grok Imagine）を使用するか、<code>export OPENAI_API_KEY=\"sk-...\"</code> を設定して OpenAI <code>/v1/images/edits</code> 経由で <code>gpt-image-2.6</code> を <code>background=\"transparent\"</code> および <code>size=\"3840x2160\"</code> で呼び出し、クリーンな 4K 透過 PNG パーツシートを生成してください。",
   "docs.agentKit.btnForAi": "AI エージェント向け (/for-ai)",
   "docs.agentKit.btnDownloadKit": "テストキットをダウンロード (.zip)",
@@ -29,7 +28,6 @@
   "docs.agentKit.c4": "3. 部分マスク、素肌肩、首と頭の接続、靴の甲の塗り、四肢の位置合わせを監査（＋コピペ用修正プロンプト！）",
   "docs.agentKit.c5": "4. オフライン WebGL2 Playwright QA を実行（OBS アルファ＋広角/中央ターン・スイープ＋ピッチ＋表情）",
   "docs.agentKit.p5Html": "<code>curl -fsSL https://layer2d.com/skills/layer2d-avatar-builder/SKILL.md</code> を使って、エージェントのワークスペース内の <code>.agents/skills/layer2d-avatar-builder/SKILL.md</code> にスキルを直接インストールできます。",
-
   "docs.build.heading": "ゼロから .l2d を構築する（Studio 不要）",
   "docs.build.p1Html": "<code>.l2d</code> ファイルは <code>layer2d.json</code>、<code>pack.json</code>、<code>tex/</code> 内の RGBA テクスチャ、<code>SHA256SUMS.json</code> を含む単純な ZIP アーカイブです。Python や JavaScript で直接生成し、<a href=\"player/?model=test-signal.l2d\">Player</a> や <a href=\"studio/\">Studio</a> にそのままドロップできます。",
   "docs.build.p2Html": "AI エージェント向け生 Markdown 版: <a href=\"agent-guide.md\"><code>layer2d.com/agent-guide.md</code></a>。",
@@ -47,7 +45,6 @@
   "docs.build.pyC4": "# 4) pack.json, layer2d.json, 決定論的 SHA256SUMS.json を組み立てて ZIP を書き出し",
   "docs.build.pyC5": "# 実行可能な完全版スクリプト (motion, skirt, expr, chains 込み): https://layer2d.com/agent-guide.md",
   "docs.build.p4Html": "コピペ可能な 140 行の完全スクリプト（<code>motion</code>、<code>skirt</code>、<code>expr</code>、<code>chains</code>、ZIP パック含む）は <a href=\"agent-guide.md\"><code>agent-guide.md</code></a> から取得できます。",
-
   "docs.schema.heading": "pack.json スキーマ",
   "docs.schema.p1Html": "すべてのジオメトリは標準の <code>canvas: [W, H]</code> ピクセル座標系（左上原点、右方向 <code>+X</code>、下方向 <code>+Y</code>）を使用します。<code>samples[k].layers[i]</code> は <code>layers[i]</code> と同じインデックス順で対応します。",
   "docs.schema.thKey": "キー",
@@ -64,7 +61,6 @@
   "docs.schema.rowTailHtml": "任意の骨盤固定リジッド尻尾: <code>{id, pivot: [x,y], amp, freq, happyFaces}</code>。",
   "docs.schema.rowOutfitsHtml": "名前付きトグル: <code>{label, default, hide: [ids], off: [dx,dy], secs}</code>。",
   "docs.schema.rowExprHtml": "<code>pieces</code>（静止オーバーレイまたはフリップブック <code>atlas: {cols, rows, fps, intro, loop, pad}</code>）、<code>faces</code>（<code>hide</code>、<code>add</code>、<code>move</code>、<code>eyes</code>、<code>look</code>）、<code>holds</code>（<code>hide</code>、<code>add</code>、<code>still</code>、<code>face</code>）、<code>blink</code>（<code>{hide, add, drop, squash}</code>）、<code>vowels: {A, I, U, E, O}</code>。",
-
   "docs.agentGuide.heading": "エージェント作成ガイド＆得られた知見",
   "docs.agentGuide.intro": "多層の本番用リグ構築から得られた実践的なエンジニアリングルールです。アバターを自律的に生成・リギングする際はこれらに従ってください:",
   "docs.agentGuide.li1Html": "<strong>髪を絶対にクロスフェードしない（常に <code>op = 1.0</code>）。</strong> 回転時に髪のアルファ値を変化させると幽霊のように透けてしまいます。後ろ髪（<code>H01</code>）、耳裏の頭頂部塗り（<code>H02c</code>）、中間深度（<code>H02/H02s</code>）、インナー前髪（<code>H03u</code>）、サイド毛束（<code>H04s/H04</code>）、前面の前髪（<code>H03C/R/L</code>）のように物理的な立体層へ分割し、符号付き視差を与えてください。",
@@ -76,11 +72,10 @@
   "docs.agentGuide.li7Html": "<strong>ポーズ腕ホールドと表情。</strong> 額のガーン／気分陰影は眉ラインより十分上に配置してください。<code>holds</code> では置き換えられる待機腕・袖レイヤーをすべて非表示にし、<code>still: [\"armR\"]</code> でスプリングを固定します。表情 QA シートを撮影する際は <code>eyes = 1.0</code> を強制し、ランダムなまばたきがシートを台無しにしないようにします。",
   "docs.agentGuide.li8Html": "<strong>靴下・袖口・筒状バンドには真の 3D 部分マスクを使用する。</strong> 腕や脚・首が入る箇所の上に、くり抜かれた空洞の後ろ縁楕円をそのまま描画してはいけません。靴下（<code>S01R/L</code>）、袖口（<code>J05R/L</code>、<code>C04R/L</code>）、バンド類は湾曲した手前縁の放物線に沿って分割し、腕・脚の奥に <code>&lt;ID&gt;_back</code>、手前に <code>&lt;ID&gt;</code>（手前縁のみ）を配置してください。また <code>&lt;ID&gt;_back</code> を <code>outfits</code> と <code>body.elbowHalf</code> に登録してください。",
   "docs.agentGuide.li9Html": "<strong>素肌の肩を隙間なく閉じ（ジャケット OFF）、首と頭の接続を滑らかにし、甲の開いた靴を端から端まで埋める。</strong> 素肌の肩山と脇の下は 100% 不透明（<code>alpha = 255</code>）に保ち、胴体の鎖骨傾斜に接線接続（V字ノッチ <code>0 px</code>）させてください。首 <code>B01</code> から広がった顎の突起を切り落として <code>F01</code> へ滑らかにつなぎ、靴下の下部甲（<code>map_coordinates</code>）を滑らかに広げて、ストラップ靴（メリージェーン）の甲の隙間を靴下生地で隙間・内部輪郭線なしに端から端まで埋めてください。",
-  "docs.agentGuide.li10Html": "<strong>顔レイヤー <code>F01</code> から首の茎と耳を除去し、完全な 3D 側面頭部スタック（<code>F02tR/L</code>、<code>F01sR/L</code>、<code>F03tR/L</code> ＋豊かな <code>H02s/H04s</code> サイド髪）を追加し、目と堅牢な体動（Test Signal 相当）を整える。</strong> <code>F01</code> の顎の輪郭下に垂れ下がる首の茎や、<code>F01</code> に描き込まれた耳を絶対に残さないでください。<code>rigkit.face3d</code>（<code>face3d.py</code>）を使って完全な 3D ターン頭部スタックを構築してください: クリップされた奥→手前の指向性顔陰影（<code>F02tR/L</code>）、滑らかな直線角の顎側面プレーン（<code>F01sL/R</code>、<code>jaw_depth_px=14–20</code>、陰影を合わせて <code>F02tR/L</code> 直後に配置）、正面 <code>F03</code> が <code>0</code> にフェードする立体 3/4 鼻レイヤー（<code>F03tR/L</code>）、そして頬を包むもみあげ（<code>H04</code>）の後ろから後方に広がる豊かな多束サイド髪カーテン（<code>H02s/H04s</code>）。虹彩と瞳孔（<code>E02/E03</code>）は横長のアーモンド形白目（<code>E01</code>）のわずかに内寄りに配置し、下まつげ（<code>E06</code>）を目元形状に沿ってぴったり造形します。胴体がゴムのように潰れないキレのある体動を得るには、<code>motion.turnChain</code> を省き、Test Signal 風の控えめな <code>bodyFollowLR: [0.025, 0.025]</code> と <code>limit.bend: 0.25</code> を使用してください。",
+  "docs.agentGuide.li10Html": "<strong>顔レイヤー <code>F01</code> から首の茎と耳を除去し、完全な 3D 側面頭部スタック（<code>F02tR/L</code>、<code>F01sR/L</code>、<code>F03tR/L</code> ＋豊かな <code>H02s/H04s</code> サイド髪）を追加し、目と堅牢な体動（Test Signal 相当）を整える。</strong> <code>F01</code> の顎の輪郭下に垂れ下がる首の茎や、<code>F01</code> に描き込まれた耳を絶対に残さないでください。<code>rigkit.face3d</code>（<code>face3d.py</code>）を使って完全な 3D ターン頭部スタックを構築してください: クリップされた奥→手前の指向性顔陰影（<code>F02tR/L</code>）、滑らかな直線角の顎側面プレーン（<code>F01sL/R</code>、<code>jaw_depth_px=14–20</code>、陰影を合わせて <code>F02tR/L</code> 直後に配置）、正面 <code>F03</code> が <code>0</code> にフェードする立体 3/4 鼻レイヤー（<code>F03tR/L</code>）、そして頬を包むもみあげ（<code>H04</code>）の後ろから後方に広がる豊かな多束サイド髪カーテン（<code>H02s/H04s</code>）。虹彩と瞳孔（<code>E02/E03</code>）は横長のアーモンド形白目（<code>E01</code>）のわずかに内寄りに配置し、下まつげ（<code>E06</code>）を目元形状に沿ってぴったり造形します。キレのある体の動きにするには、<code>motion.turnChain</code> を省き、ヨーキー（キットの <code>turn3d.py</code>）で胸を頭と一緒に回します。モデルがそれに対応するまでは、<code>bodyFollowLR: [0.025, 0.025]</code> と <code>limit.bend: 0.25</code> を使用してください。",
   "docs.agentGuide.li11Html": "<strong>すべての衣装トグル状態で接続部の仕上がりを監査し、修正プロンプトを自動生成する。</strong> デフォルト状態とアウター OFF 状態の両方で <code>python3 polish_audit.py avatar.l2d --out polish_out/ --prompt</code>（エージェントテストキット同梱、または <code>python3 -m rigkit.polish</code>）を実行してください。接続品質を <code>0–100</code> で採点し、拡大クローズアップ画像（<code>polish_audit.png</code>）を描画してピクセル単位の <code>polish_fix_prompt.txt</code> を生成するため、経験の浅いエージェントでも <code>FAIL=0</code> かつ <code>score &gt;= 92</code> まで全欠陥を修正できます。",
   "docs.agentGuide.li12Html": "<strong>出荷前に Playwright ビジュアル QA ループを実行する。</strong> ヘッドレス WebGL2 で広角（<code>-1.0 .. +1.0</code>）および中央精細（<code>-0.40 .. +0.40</code>）のターンスイープ、ピッチグリッド、表情シート、<code>?obs=1</code> 上隅アルファチェック（<code>alpha === 0</code>）を描画し、出力画像を直接目で確認してください。",
   "docs.agentGuide.footerHtml": "独立した完全なエージェント仕様＆スタータービルダースクリプト: <a href=\"agent-guide.md\"><code>https://layer2d.com/agent-guide.md</code></a>。",
-
   "docs.userQa.heading": "ユーザー QA チェックリスト＆AI への修正指示方法",
   "docs.userQa.introHtml": "フロンティアモデルを使っても、初回組み立てには微細な接続バグが残りやすいです。まず <code>python3 polish_audit.py avatar.l2d --out polish_out/ --prompt</code> を実行し、生成された <code>polish_fix_prompt.txt</code> を AI に貼り付けてください。その後、Studio または Player で次の重要ポイントを確認します:",
   "docs.userQa.thInspect": "確認すべき点",
@@ -101,10 +96,8 @@
   "docs.userQa.r7c2Html": "<em>「チョーカー <code>A03</code> を首幅の <code>1.00–1.10×</code> に縮小し、ホルターストラップをチョーカーの後ろに収め、ベルト <code>K01</code> を <code>K02</code> にぴったり密着させ、すべての四肢関節をアンカー計算で <code>&lt; 2px</code> 以内に接続してください。」</em>",
   "docs.userQa.r8c1Html": "<strong>回転時に髪が眉の上に跳ねる／耳がずれる</strong>",
   "docs.userQa.r8c2Html": "<em>「<code>qa_runner.py</code> を実行して <code>qa_turns_center.png</code> と <code>qa_pitch_grid.png</code> を確認してください。髪の <code>op=1.0</code> を固定し、奥行きシェルを全ヨー角で <code>behind=1.0</code> に固定し、頭頂部塗りを獣耳の後ろに配置し、クワッド余白を <code>&gt;= 320px</code> 確保してください。」</em>",
-
   "docs.studio.heading": "Studio",
   "docs.studio.p1Html": "<a href=\"studio/\">Layer2D Studio</a> はブラウザ上で 100% クライアントサイド動作します。任意の <code>.l2d</code> バンドルやレイヤー分けされた Photoshop <code>.psd</code> を直接読み込み、ヨーキーフォーム上のワープグリッドとラティスゲージの造形、描画順・クリッピング・<code>behind</code> 遮蔽・スプリングチェーン・尻尾ピボット・表情・フリップブック FX・キーフレームアニメーションを編集し、任意の非破壊 <code>studio.json</code> メタデータ付きで SHA-256 検証済み <code>.l2d</code> バンドルを書き出せます。",
-
   "docs.player.heading": "Player",
   "docs.player.p1Html": "<a href=\"player/?model=test-signal.l2d\">Layer2D Player</a> は WebGL2 を使ってブラウザ上で完全にローカル動作します。サーバーへのアップロードは一切行われません。",
   "docs.player.li1Html": "<code>.l2d</code> ファイルをページにドラッグ＆ドロップして読み込みます。",
@@ -119,7 +112,6 @@
   "docs.player.kA": "待機アニメーションの ON/OFF",
   "docs.player.kB": "背景切替: ライト、ダーク、透過",
   "docs.player.kNum": "クイック表情の切替 / 表情クリア",
-
   "docs.obs.heading": "OBS ブラウザソース",
   "docs.obs.p1Html": "OBS に<strong>ブラウザ</strong>ソースを追加し、プレイヤー URL に <code>?obs=1</code> を付けて指定します。OBS モードでは乗算済みアルファによる透過背景で描画され（グリーンバック不要）、UI は非表示になります。",
   "docs.obs.c1": "推奨方法（セルフホスト不要、OBS 起動フラグ不要、ローカルの非公開 .l2d ファイルにも対応）:",
@@ -130,7 +122,6 @@
   "docs.obs.li2Html": "<strong>OBS 内で声と口の動きをフレーム同期させる:</strong> <strong>OBS Audio: ON</strong>（OBS リンク＋Mic 有効時のデフォルト）にすると、マイク音声が WebRTC 経由で OBS ブラウザソースへトンネリングされます。ブラウザソースの<strong>「OBS で音声を制御する」</strong>を有効にし、OBS の生マイク入力をミュートしてください（音声の二重出力防止）。OBS 側では音声素検出が先行して解析を行った後に設定可能な Web Audio <code>DelayNode</code>（<strong>同期</strong>スライダー、初期値 <code>90ms</code>）を通過するため、遅延された音声出力とアバターの口が同一の OBS ソースから完全に同期して出力されます（ブラウザタブ側でのヘッドホン遅延エコーもゼロです）。",
   "docs.obs.li3Html": "幅と高さはキャンバス比率に合わせて設定してください（例: <code>1080 × 1920</code>）。",
   "docs.obs.li4Html": "ウィンドウキャプチャを使いたい場合は、ブラウザ版プレイヤーの <strong>BG: グリーン</strong>をクリックすると純色 <code>#00ff00</code> のクロマキー背景になります。",
-
   "docs.params.heading": "URL パラメータ",
   "docs.params.thParam": "パラメータ",
   "docs.params.thEffect": "効果",
@@ -149,7 +140,6 @@
   "docs.params.rFaceHtml": "指定した名前の表情で開始します（例: <code>face=Happy</code>）。",
   "docs.params.rView": "初期カメラフレーミングを選択します。",
   "docs.params.rLangHtml": "任意のページでサイト表示言語を設定・記憶します（<code>en</code>、<code>ja</code>/<code>jp</code>、<code>zh-CN</code>/<code>zh</code>/<code>cn</code>、<code>hi</code>、<code>es</code>、<code>ar</code>、<code>fr</code>）。",
-
   "docs.cli.heading": "CLI",
   "docs.cli.p1Html": "<code>rigkit.format</code> モジュールは Python 標準ライブラリのみを使ってバンドルのパック、検査、検証、展開を行います。",
   "docs.cli.c1": "ビューアディレクトリ (pack.json + tex/) をパック",

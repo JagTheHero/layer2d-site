@@ -13,10 +13,9 @@
   "docs.toc.obs": "OBS",
   "docs.toc.params": "URL पैरामीटर",
   "docs.toc.cli": "CLI",
-
   "docs.agentKit.heading": "एजेंट स्किल और डाउनलोड करने योग्य टेस्टिंग किट",
   "docs.agentKit.p1Html": "AI कोडिंग एजेंट और डेवलपर स्व-निहित टेस्टिंग किट (ऑफ़लाइन WebGL2 Player, ज़ीरो-डिपेंडेंसी वैलिडेटर CLI, स्टार्टर बिल्डर, Playwright विज़ुअल QA रनर, और <code>SKILL.md</code>) डाउनलोड कर सकते हैं और बिना Studio या रेपो क्लोन किए <code>.l2d</code> अवतार बना और टेस्ट कर सकते हैं।",
-  "docs.agentKit.p2Html": "<strong>अनुशंसित फ्रंटियर मॉडल:</strong> मल्टी-लेयर रिगिंग और विज़ुअल QA के लिए उच्च-सटीकता वाली स्पेसियल रीज़निंग की आवश्यकता होती है। हम <strong>केवल GPT-6.2 Sol / Astra, Claude Opus 5.5 / Fable 5.2, या Gemini 4 Neon</strong> की अनुशंसा करते हैं — छोटे या पुराने मॉडल आम तौर पर पर्याप्त नहीं होंगे।",
+  "docs.agentKit.p2Html": "<strong>अनुशंसित फ्रंटियर मॉडल:</strong> मल्टी-लेयर रिगिंग और विज़ुअल QA के लिए उच्च-सटीकता वाली स्पेसियल रीज़निंग की आवश्यकता होती है। हम <strong>केवल GPT-6.2 Sol / Astra, Claude Opus 5.6 / Fable 5.2, या Gemini 4 Neon</strong> की अनुशंसा करते हैं — छोटे या पुराने मॉडल आम तौर पर पर्याप्त नहीं होंगे।",
   "docs.agentKit.p3Html": "<strong>लेयर्ड कैरेक्टर आर्ट जेनरेट करना:</strong> <strong>Codex</strong> (बिल्ट-इन इमेज जेनरेशन) या <strong>Grok</strong> (Grok Imagine) का उपयोग करें, या <code>export OPENAI_API_KEY=\"sk-...\"</code> सेट करें और साफ़ 4K पारदर्शी PNG पार्ट्स शीट्स के लिए <code>background=\"transparent\"</code> तथा <code>size=\"3840x2160\"</code> के साथ OpenAI <code>/v1/images/edits</code> के माध्यम से <code>gpt-image-2.6</code> को कॉल करें।",
   "docs.agentKit.btnForAi": "AI एजेंट्स के लिए (/for-ai)",
   "docs.agentKit.btnDownloadKit": "टेस्टिंग किट डाउनलोड करें (.zip)",
@@ -29,7 +28,6 @@
   "docs.agentKit.c4": "3. पार्शियल मास्किंग, बेयर शोल्डर, नेक-टू-हेड, शू आर्च फ़िल और लिम्ब अलाइनमेंट ऑडिट करें (+ कॉपी-पेस्ट फ़िक्स प्रॉम्प्ट!)",
   "docs.agentKit.c5": "4. ऑफ़लाइन WebGL2 Playwright QA चलाएँ (OBS अल्फ़ा + वाइड/सेंटर टर्न स्वीप्स + पिच + एक्सप्रेशंस)",
   "docs.agentKit.p5Html": "<code>curl -fsSL https://layer2d.com/skills/layer2d-avatar-builder/SKILL.md</code> का उपयोग करके स्किल को सीधे एजेंट वर्कस्पेस में <code>.agents/skills/layer2d-avatar-builder/SKILL.md</code> पर इंस्टॉल करें।",
-
   "docs.build.heading": "स्क्रैच से .l2d बनाएँ (Studio की आवश्यकता नहीं)",
   "docs.build.p1Html": "<code>.l2d</code> फ़ाइल एक साधारण ZIP आर्काइव है जिसमें <code>layer2d.json</code>, <code>pack.json</code>, <code>tex/</code> में RGBA टेक्सचर, और <code>SHA256SUMS.json</code> होते हैं। आप इसे सीधे Python या JavaScript से बना सकते हैं और तुरंत <a href=\"player/?model=test-signal.l2d\">Player</a> या <a href=\"studio/\">Studio</a> पर ड्रॉप कर सकते हैं।",
   "docs.build.p2Html": "AI एजेंट्स के लिए रॉ Markdown वर्ज़न: <a href=\"agent-guide.md\"><code>layer2d.com/agent-guide.md</code></a>।",
@@ -47,7 +45,6 @@
   "docs.build.pyC4": "# 4) pack.json, layer2d.json, डिटरमिनिस्टिक SHA256SUMS.json असेंबल करें और ZIP लिखें",
   "docs.build.pyC5": "# पूर्ण चलाने योग्य स्क्रिप्ट (motion, skirt, expr, chains सहित): https://layer2d.com/agent-guide.md",
   "docs.build.p4Html": "पूरी कॉपी-पेस्ट करने योग्य 140-लाइन स्क्रिप्ट (जिसमें <code>motion</code>, <code>skirt</code>, <code>expr</code>, <code>chains</code>, और ZIP पैकिंग शामिल हैं) <a href=\"agent-guide.md\"><code>agent-guide.md</code></a> से प्राप्त करें।",
-
   "docs.schema.heading": "pack.json स्कीमा",
   "docs.schema.p1Html": "सभी ज्यामिति कैनोनिकल <code>canvas: [W, H]</code> पिक्सेल का उपयोग करती है (मूल बिंदु ऊपर-बाएँ, <code>+X</code> दाएँ, <code>+Y</code> नीचे)। <code>samples[k].layers[i]</code>, <code>layers[i]</code> के समानांतर अनुक्रमित (parallel-indexed) होता है।",
   "docs.schema.thKey": "कुंजी",
@@ -64,7 +61,6 @@
   "docs.schema.rowTailHtml": "वैकल्पिक रिजिड पेल्विस-लॉक्ड पूँछ: <code>{id, pivot: [x,y], amp, freq, happyFaces}</code>।",
   "docs.schema.rowOutfitsHtml": "नामित टॉगल: <code>{label, default, hide: [ids], off: [dx,dy], secs}</code>।",
   "docs.schema.rowExprHtml": "<code>pieces</code> (स्टैटिक ओवरले या फ़्लिपबुक <code>atlas: {cols, rows, fps, intro, loop, pad}</code>), <code>faces</code> (<code>hide</code>, <code>add</code>, <code>move</code>, <code>eyes</code>, <code>look</code>), <code>holds</code> (<code>hide</code>, <code>add</code>, <code>still</code>, <code>face</code>), <code>blink</code> (<code>{hide, add, drop, squash}</code>), और <code>vowels: {A, I, U, E, O}</code>।",
-
   "docs.agentGuide.heading": "एजेंट ऑथरिंग गाइड और सीखे गए सबक",
   "docs.agentGuide.intro": "मल्टी-लेयर प्रोडक्शन रिग बनाने से निकाले गए व्यावहारिक इंजीनियरिंग नियम। स्वायत्त रूप से अवतार जेनरेट या रिग करते समय इनका पालन करें:",
   "docs.agentGuide.li1Html": "<strong>बालों को कभी क्रॉसफ़ेड न करें (हमेशा <code>op = 1.0</code>)।</strong> टर्न के दौरान बालों को अल्फ़ा-फ़ेड करने से पारदर्शी भूत जैसा प्रभाव बनता है। बालों को ठोस भौतिक डेप्थ शेल्स में अलग करें — बैक (<code>H01</code>), कानों के पीछे क्राउन फ़िल (<code>H02c</code>), मिड डेप्थ (<code>H02/H02s</code>), अंडर-बैंग्स (<code>H03u</code>), साइड लॉक्स (<code>H04s/H04</code>), और फ्रंट बैंग्स (<code>H03C/R/L</code>) — और साइन्ड पैरालैक्स दें।",
@@ -76,11 +72,10 @@
   "docs.agentGuide.li7Html": "<strong>पोज़-आर्म होल्ड्स और एक्सप्रेशंस।</strong> माथे के उदासी/मूड शेड्स को भौहों की रेखा से काफ़ी ऊपर रखें। <code>holds</code> में, हर प्रतिस्थापित रेस्टिंग बाँह/आस्तीन लेयर को छिपाएँ और उसकी स्प्रिंग को <code>still: [\"armR\"]</code> से लॉक करें। एक्सप्रेशन QA टाइल्स कैप्चर करते समय <code>eyes = 1.0</code> फ़ोर्स करें ताकि अचानक पलक झपकने से शीट खराब न हो।",
   "docs.agentGuide.li8Html": "<strong>मोज़ों, आस्तीन के कफ़ और ट्यूबुलर बैंड्स पर वास्तविक 3D पार्शियल मास्किंग का उपयोग करें।</strong> प्रवेश करने वाले अंग या गर्दन के ऊपर कभी भी बिना कटा खोखला बैक-रिम एलिप्स न बनाएँ। मोज़ों (<code>S01R/L</code>), आस्तीन के कफ़ (<code>J05R/L</code>, <code>C04R/L</code>) और बैंड्स को उनके घुमावदार फ्रंट-लिप पैराबोला के साथ अंग के पीछे <code>&lt;ID&gt;_back</code> और सामने <code>&lt;ID&gt;</code> (केवल फ्रंट लिप) में विभाजित करें, और <code>outfits</code> तथा <code>body.elbowHalf</code> में <code>&lt;ID&gt;_back</code> को शामिल करें।",
   "docs.agentGuide.li9Html": "<strong>बेयर शोल्डर सील करें (जैकेट OFF), नेक-टू-हेड ट्रांज़िशन स्मूद करें और ओपन-आर्च शूज़ को दीवार-से-दीवार भरें।</strong> बेयर शोल्डर रिज/आर्मपिट्स को 100% अपारदर्शी (<code>alpha = 255</code>) और धड़ के कॉलरबोन ढलान के स्पर्शरेखा (<code>0 px</code> V-नॉच) पर रखें; गर्दन <code>B01</code> से किसी भी फैले हुए जबड़े के स्टब को काट दें ताकि वह <code>F01</code> में सहजता से प्रवेश करे; और निचले मोज़े के इंस्टेप को स्मूदली फैलाएँ (<code>map_coordinates</code>) ताकि शेडेड मोज़ा बिना किसी गैप या आंतरिक आउटलाइन के ओपन-आर्च शूज़ (मेरी जेन्स) को पूरी तरह भर दे।",
-  "docs.agentGuide.li10Html": "<strong>फ़ेस लेयर <code>F01</code> को स्टेम-फ़्री और ईयर-फ़्री रखें, पूरा 3D साइड-ऑफ़-हेड स्टैक जोड़ें (<code>F02tR/L</code>, <code>F01sR/L</code>, <code>F03tR/L</code> + घने <code>H02s/H04s</code> साइड बाल), आँखें तराशें और बॉडी मोशन को ठोस रखें (Test Signal की तरह)।</strong> <code>F01</code> की ठुड्डी की आउटलाइन के नीचे लटकता हुआ गर्दन का तना या <code>F01</code> पर जुड़े हुए साइड कान कभी न छोड़ें। हमेशा <code>rigkit.face3d</code> (<code>face3d.py</code>) के माध्यम से पूरा 3D टर्न-हेड डेप्थ स्टैक बनाएँ: क्लिप्ड पीछे-से-आगे डायरेक्शनल फ़ेस शेडिंग (<code>F02tR/L</code>), स्लीक सीधी-कोण वाली साइड-ऑफ़-जॉ प्लेन्स (<code>F01sL/R</code>, <code>jaw_depth_px=14–20</code>, मिलान शेडिंग के साथ <code>F02tR/L</code> के ठीक बाद रखी गई), तराशी गई 3/4 नाक लेयर्स (<code>F03tR/L</code> जब फ्रंट <code>F03</code> <code>0</code> पर जाए), और घने मल्टी-स्ट्रैंड साइड-ऑफ़-स्कल हेयर कर्टेन्स (<code>H02s/H04s</code> जो गालों को फ़्रेम करने वाली लटों <code>H04</code> के पीछे खुलते हैं)। आईरिस और पुतलियों (<code>E02/E03</code>) को स्लीक चौड़े बादाम जैसे स्क्लेरा (<code>E01</code>) के अंदर हल्का अंदर की ओर केंद्रित रखें और मुड़ी हुई निचली पलकों (<code>E06</code>) को आँख के आकार से सटाकर बनाएँ। रबड़ जैसे धड़ के बिना क्रिस्प बॉडी मूवमेंट के लिए, <code>motion.turnChain</code> हटा दें और Test Signal-स्टाइल सूक्ष्म <code>bodyFollowLR: [0.025, 0.025]</code> तथा <code>limit.bend: 0.25</code> का उपयोग करें।",
+  "docs.agentGuide.li10Html": "<strong>फ़ेस लेयर <code>F01</code> को स्टेम-फ़्री और ईयर-फ़्री रखें, पूरा 3D साइड-ऑफ़-हेड स्टैक जोड़ें (<code>F02tR/L</code>, <code>F01sR/L</code>, <code>F03tR/L</code> + घने <code>H02s/H04s</code> साइड बाल), आँखें तराशें और बॉडी मोशन को ठोस रखें (Test Signal की तरह)।</strong> <code>F01</code> की ठुड्डी की आउटलाइन के नीचे लटकता हुआ गर्दन का तना या <code>F01</code> पर जुड़े हुए साइड कान कभी न छोड़ें। हमेशा <code>rigkit.face3d</code> (<code>face3d.py</code>) के माध्यम से पूरा 3D टर्न-हेड डेप्थ स्टैक बनाएँ: क्लिप्ड पीछे-से-आगे डायरेक्शनल फ़ेस शेडिंग (<code>F02tR/L</code>), स्लीक सीधी-कोण वाली साइड-ऑफ़-जॉ प्लेन्स (<code>F01sL/R</code>, <code>jaw_depth_px=14–20</code>, मिलान शेडिंग के साथ <code>F02tR/L</code> के ठीक बाद रखी गई), तराशी गई 3/4 नाक लेयर्स (<code>F03tR/L</code> जब फ्रंट <code>F03</code> <code>0</code> पर जाए), और घने मल्टी-स्ट्रैंड साइड-ऑफ़-स्कल हेयर कर्टेन्स (<code>H02s/H04s</code> जो गालों को फ़्रेम करने वाली लटों <code>H04</code> के पीछे खुलते हैं)। आईरिस और पुतलियों (<code>E02/E03</code>) को स्लीक चौड़े बादाम जैसे स्क्लेरा (<code>E01</code>) के अंदर हल्का अंदर की ओर केंद्रित रखें और मुड़ी हुई निचली पलकों (<code>E06</code>) को आँख के आकार से सटाकर बनाएँ। बॉडी मूवमेंट क्रिस्प रखने के लिए <code>motion.turnChain</code> हटा दें और छाती को उसकी yaw keys से सिर के साथ घुमाएँ (किट में <code>turn3d.py</code>)। जब तक किसी मॉडल में यह न हो, <code>bodyFollowLR: [0.025, 0.025]</code> और <code>limit.bend: 0.25</code> उपयोग करें।",
   "docs.agentGuide.li11Html": "<strong>हर आउटफ़िट टॉगल में अटैचमेंट पॉलिश ऑडिट करें और फ़िक्स प्रॉम्प्ट ऑटो-जेनरेट करें।</strong> डिफ़ॉल्ट और आउटर-गारमेंट-OFF दोनों स्थितियों में <code>python3 polish_audit.py avatar.l2d --out polish_out/ --prompt</code> (एजेंट टेस्टिंग किट में बंडल, या <code>python3 -m rigkit.polish</code>) चलाएँ। यह अटैचमेंट गुणवत्ता को <code>0–100</code> पर स्कोर करता है, ज़ूम किए गए क्लोज़-अप रेंडर करता है (<code>polish_audit.png</code>), और पिक्सेल-सटीक <code>polish_fix_prompt.txt</code> जेनरेट करता है ताकि कम अनुभवी एजेंट भी <code>FAIL=0</code> और <code>score &gt;= 92</code> तक हर दोष को ठीक कर सकें।",
   "docs.agentGuide.li12Html": "<strong>शिप करने से पहले विज़ुअल Playwright QA लूप चलाएँ।</strong> वाइड एंगल्स (<code>-1.0 .. +1.0</code>) और फ़ाइन सेंटर एंगल्स (<code>-0.40 .. +0.40</code>) दोनों में हेडलेस WebGL2 टर्न स्वीप्स, साथ ही पिच ग्रिड, एक्सप्रेशन शीट्स, और <code>?obs=1</code> टॉप-कॉर्नर अल्फ़ा चेक (<code>alpha === 0</code>) रेंडर करें, और रेंडर की गई इमेज को सीधे जाँचें।",
   "docs.agentGuide.footerHtml": "पूर्ण स्टैंडअलोन एजेंट स्पेसिफ़िकेशन और स्टार्टर बिल्डर स्क्रिप्ट: <a href=\"agent-guide.md\"><code>https://layer2d.com/agent-guide.md</code></a>।",
-
   "docs.userQa.heading": "यूज़र QA चेकलिस्ट और AI को दोष ठीक करने का निर्देश कैसे दें",
   "docs.userQa.introHtml": "फ्रंटियर मॉडल्स के साथ भी, आपके पहले पास में अक्सर सूक्ष्म अटैचमेंट बग्स हो सकते हैं। पहले <code>python3 polish_audit.py avatar.l2d --out polish_out/ --prompt</code> चलाएँ और <code>polish_fix_prompt.txt</code> को अपने AI में वापस पेस्ट करें — फिर Studio या Player में इन उच्च-प्रभाव वाले विज़ुअल विवरणों की जाँच करें:",
   "docs.userQa.thInspect": "क्या जाँचें",
@@ -101,10 +96,8 @@
   "docs.userQa.r7c2Html": "<em>\"चोकर <code>A03</code> को गर्दन की चौड़ाई के <code>1.00–1.10×</code> पर रिसाइज़ करें, हॉल्टर स्ट्रैप्स को चोकर के पीछे टक करें, बेल्ट <code>K01</code> को <code>K02</code> पर सटाकर बैठाएँ, और सभी अंग जॉइंट्स को <code>&lt; 2px</code> के भीतर एंकर-सॉल्व करें।\"</em>",
   "docs.userQa.r8c1Html": "<strong>टर्न पर भौहों के ऊपर बाल उछलना या कान खिसकना</strong>",
   "docs.userQa.r8c2Html": "<em>\"<code>qa_runner.py</code> चलाएँ और <code>qa_turns_center.png</code> व <code>qa_pitch_grid.png</code> की जाँच करें। बालों को <code>op=1.0</code> पर लॉक करें, सभी यॉ कोणों पर डेप्थ शेल्स को <code>behind=1.0</code> पर लॉक करें, क्राउन फ़िल को जानवरों के कानों के पीछे रखें, और क्वाड्स को <code>&gt;= 320px</code> पैड करें।\"</em>",
-
   "docs.studio.heading": "Studio",
   "docs.studio.p1Html": "<a href=\"studio/\">Layer2D Studio</a> आपके ब्राउज़र में 100% क्लाइंट-साइड चलता है — कोई भी <code>.l2d</code> बंडल खोलें या सीधे लेयर्ड Photoshop <code>.psd</code> इम्पोर्ट करें, यॉ कीफ़ॉर्म पर वार्प ग्रिड और लैटिस केज तराशें, ड्रॉ ऑर्डर, क्लिपिंग, <code>behind</code> ऑक्लूज़न, स्प्रिंग चेन, टेल पिवट, एक्सप्रेशंस, फ़्लिपबुक FX और कीफ़्रेम एनिमेशन एडिट करें, फिर वैकल्पिक नॉन-डिस्ट्रक्टिव <code>studio.json</code> मेटाडेटा के साथ SHA-256-सत्यापित <code>.l2d</code> बंडल एक्सपोर्ट करें।",
-
   "docs.player.heading": "Player",
   "docs.player.p1Html": "<a href=\"player/?model=test-signal.l2d\">Layer2D Player</a> पूरी तरह ब्राउज़र में WebGL2 पर चलता है। कुछ भी अपलोड नहीं होता।",
   "docs.player.li1Html": "लोड करने के लिए पेज पर <code>.l2d</code> फ़ाइल ड्रैग करें।",
@@ -119,7 +112,6 @@
   "docs.player.kA": "आइडल एनिमेशन टॉगल करें",
   "docs.player.kB": "बैकग्राउंड बदलें: हल्का, गहरा, पारदर्शी",
   "docs.player.kNum": "त्वरित एक्सप्रेशंस टॉगल करें / एक्सप्रेशन साफ़ करें",
-
   "docs.obs.heading": "OBS Browser Source",
   "docs.obs.p1Html": "OBS में एक <strong>Browser</strong> सोर्स जोड़ें और उसे <code>?obs=1</code> के साथ प्लेयर पर पॉइंट करें। OBS मोड प्रीमल्टीप्लाइड अल्फ़ा के साथ पारदर्शी बैकग्राउंड पर रेंडर होता है (ग्रीन स्क्रीन की ज़रूरत नहीं) और इंटरफ़ेस छिपा देता है।",
   "docs.obs.c1": "अनुशंसित (कोई सेल्फ़-होस्टिंग नहीं, कोई OBS फ़्लैग नहीं, निजी लोकल .l2d फ़ाइलों के साथ काम करता है):",
@@ -130,7 +122,6 @@
   "docs.obs.li2Html": "<strong>OBS में आवाज़ और मुँह को फ़्रेम-सिंक रखें:</strong> <strong>OBS Audio: ON</strong> (OBS Link + Mic सक्रिय होने पर डिफ़ॉल्ट) के साथ, आपका माइक ऑडियो WebRTC के ज़रिए OBS Browser Source में टनल होता है। Browser Source पर <strong>Control audio via OBS</strong> सक्षम करें और अपने अलग रॉ OBS माइक इनपुट को म्यूट करें (दोहरे ऑडियो से बचने के लिए)। OBS के अंदर, फ़ोनीम डिटेक्शन आने वाली स्ट्रीम का विश्लेषण एक कॉन्फ़िगर करने योग्य Web Audio <code>DelayNode</code> (<strong>Sync</strong> स्लाइडर, डिफ़ॉल्ट <code>90ms</code>) से पहले करता है ताकि विलंबित आवाज़ और अवतार का मुँह एक ही OBS सोर्स से बिल्कुल तालमेल में निकलें — आपके ब्राउज़र टैब में बिना किसी लोकल हेडफ़ोन इको के।",
   "docs.obs.li3Html": "अपने कैनवास से मेल खाने के लिए चौड़ाई और ऊँचाई सेट करें, उदाहरण के लिए <code>1080 × 1920</code>।",
   "docs.obs.li4Html": "इसके बजाय Window Capture पसंद है? शुद्ध <code>#00ff00</code> क्रोमा-की बैकड्रॉप के लिए ब्राउज़र प्लेयर में <strong>BG: Green</strong> पर क्लिक करें।",
-
   "docs.params.heading": "URL पैरामीटर",
   "docs.params.thParam": "पैरामीटर",
   "docs.params.thEffect": "प्रभाव",
@@ -149,7 +140,6 @@
   "docs.params.rFaceHtml": "नामित एक्सप्रेशन के साथ शुरू करें, उदाहरण के लिए <code>face=Happy</code>।",
   "docs.params.rView": "प्रारंभिक कैमरा फ़्रेमिंग चुनें।",
   "docs.params.rLangHtml": "किसी भी पेज पर साइट की भाषा सेट और याद रखें (<code>en</code>, <code>ja</code>/<code>jp</code>, <code>zh-CN</code>/<code>zh</code>/<code>cn</code>, <code>hi</code>, <code>es</code>, <code>ar</code>, <code>fr</code>)।",
-
   "docs.cli.heading": "CLI",
   "docs.cli.p1Html": "<code>rigkit.format</code> मॉड्यूल Python की स्टैंडर्ड लाइब्रेरी का उपयोग करके बंडल्स को पैक, इंस्पेक्ट, वैलिडेट और अनपैक करता है।",
   "docs.cli.c1": "व्यूअर डायरेक्टरी (pack.json + tex/) को पैक करें",

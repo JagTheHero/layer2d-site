@@ -6,7 +6,6 @@
   "player.status.loadingFile": "正在加载 {name}…",
   "player.status.fps": "{fps} fps",
   "player.hint": "在她身上拖动可转头与俯仰，拖动双手可移动手臂",
-
   "player.group.model": "模型",
   "player.group.view": "视角",
   "player.group.motion": "动作",
@@ -23,7 +22,6 @@
   "player.group.outfit": "服装",
   "player.group.cloth": "衣物",
   "player.group.lang": "语言",
-
   "player.btn.openL2d": "打开 .l2d",
   "player.btn.openL2dTitle": "打开本地 .l2d 虚拟形象（保存在本浏览器本地；Ctrl+O）",
   "player.btn.clearSaved": "清除缓存",
@@ -42,7 +40,6 @@
   "player.btn.obsAudioTitle": "将实时麦克风音频通过隧道传至 OBS 浏览器源，使人声播放与形象口型保持帧同步（需开启“通过 OBS 控制音频”并静音原始 OBS 麦克风）",
   "player.btn.obsSync": "同步",
   "player.btn.obsSyncTitle": "延迟通过隧道传输的 OBS 音频（0–300 ms），让音素前瞻与 WebGL2 渲染和语音播放严格锁定",
-
   "player.btn.bust": "半身",
   "player.btn.fullBody": "全身",
   "player.btn.performance": "表演",
@@ -69,7 +66,6 @@
   "player.btn.night": "夜晚",
   "player.opt.natural": "自然",
   "player.opt.own": "原色",
-
   "player.msg.restored": "已恢复 {name}",
   "player.msg.savedAvatar": "已保存形象",
   "player.msg.loadedSaved": "已加载并在本地保存 {name}",
@@ -95,7 +91,6 @@
   "player.msg.obsStopped": "OBS Link 已停止",
   "player.msg.obsAudioOn": "OBS 音频通道已开启 — 请勾选“通过 OBS 控制音频”",
   "player.msg.obsAudioOff": "OBS 音频通道已关闭（仅发送 DataChannel 口型同步）",
-
   "player.err.noWebgl2": "此浏览器不支持 WebGL 2，无法运行实时形象引擎。",
   "player.err.openBundle": "无法打开 .l2d 文件包：{error}",
   "player.err.loadFallback": "无法加载备用形象：{error}",
@@ -113,5 +108,6 @@
   "player.err.checksumKeyMismatch": ".l2d SHA256SUMS.json 键名不匹配",
   "player.err.checksumMismatch": ".l2d 归档中 SHA-256 校验失败：{name}",
   "player.err.missingEntry": ".l2d 归档缺少 {entry}",
-  "player.err.peerUnavailable": "PeerJS 不可用"
+  "player.err.peerUnavailable": "PeerJS 不可用",
+  "player.msg.mouthMode": "嘴部渲染器：{mode}"
 }

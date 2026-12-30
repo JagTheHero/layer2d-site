@@ -6,7 +6,6 @@
   "player.status.loadingFile": "loading {name}…",
   "player.status.fps": "{fps} fps",
   "player.hint": "Drag across her to turn & pitch her head, or drag a hand to move her arm",
-
   "player.group.model": "Model",
   "player.group.view": "View",
   "player.group.motion": "Motion",
@@ -23,7 +22,6 @@
   "player.group.outfit": "Outfit",
   "player.group.cloth": "Cloth",
   "player.group.lang": "Language",
-
   "player.btn.openL2d": "Open .l2d",
   "player.btn.openL2dTitle": "Open a local .l2d avatar (saved locally in this browser; Ctrl+O)",
   "player.btn.clearSaved": "Clear saved",
@@ -42,7 +40,6 @@
   "player.btn.obsAudioTitle": "Tunnel live mic audio through the OBS Browser Source so playback and avatar mouth stay frame-synced (enable 'Control audio via OBS' and mute raw OBS mic)",
   "player.btn.obsSync": "Sync",
   "player.btn.obsSyncTitle": "Delay tunneled OBS audio (0–300 ms) so phoneme look-ahead + WebGL2 rendering stay locked to voice playback",
-
   "player.btn.bust": "Bust",
   "player.btn.fullBody": "Full body",
   "player.btn.performance": "Performance",
@@ -69,7 +66,6 @@
   "player.btn.night": "Night",
   "player.opt.natural": "Natural",
   "player.opt.own": "Own",
-
   "player.msg.restored": "restored {name}",
   "player.msg.savedAvatar": "saved avatar",
   "player.msg.loadedSaved": "loaded & saved {name} locally",
@@ -95,7 +91,6 @@
   "player.msg.obsStopped": "OBS Link stopped",
   "player.msg.obsAudioOn": "OBS Audio tunnel ON — enable 'Control audio via OBS'",
   "player.msg.obsAudioOff": "OBS Audio tunnel OFF (DataChannel lip-sync only)",
-
   "player.err.noWebgl2": "This browser has no WebGL 2, which the live rig needs.",
   "player.err.openBundle": "Could not open .l2d bundle: {error}",
   "player.err.loadFallback": "Could not load fallback avatar: {error}",
@@ -113,5 +108,6 @@
   "player.err.checksumKeyMismatch": ".l2d SHA256SUMS.json key mismatch",
   "player.err.checksumMismatch": "SHA-256 mismatch in .l2d archive: {name}",
   "player.err.missingEntry": ".l2d archive missing {entry}",
-  "player.err.peerUnavailable": "PeerJS unavailable"
+  "player.err.peerUnavailable": "PeerJS unavailable",
+  "player.msg.mouthMode": "mouth renderer: {mode}"
 }
