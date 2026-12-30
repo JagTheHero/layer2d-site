@@ -82,7 +82,7 @@ These come from rebuilding one of our own avatars from a head that slid over a f
 | Checking | Hundreds of tiny steps and live motion, measured | A few still poses. They miss pops, shaking and hair that flies too far |
 
 ### Which player draws this
-The web player and the player in the Agent Testing Kit read the keys below. A pack without them draws as before, except that effects now fade out over 0.2 s. The Studio's own preview does not show all of them, so check the result in the player. The npm package `layer2d-player` 0.2.0 does not read them yet.
+The web player and the player in the Agent Testing Kit read the keys below. A pack without them draws as before, except that effects now fade out over 0.2 s. The Studio's own preview does not show all of them, so check the result in the player. The npm package `layer2d-player` reads them from version 0.3.0.
 
 ---
 
