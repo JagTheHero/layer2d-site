@@ -146,5 +146,11 @@
   "docs.cli.c2": "打印清单摘要信息",
   "docs.cli.c3": "校验结构、纹理以及 SHA-256 摘要",
   "docs.cli.c4": "通过校验后安全解包",
-  "docs.cli.p2Html": "出现任何错误时 <code>validate</code> 均会以状态码 1 退出，因此可直接用作 CI 门禁。"
+  "docs.cli.p2Html": "出现任何错误时 <code>validate</code> 均会以状态码 1 退出，因此可直接用作 CI 门禁。",
+  "docs.toc.live2d": "Live2D (.cmo3) 双向转换",
+  "docs.live2d.heading": "Layer2D (.l2d) 与 Live2D Cubism (.cmo3) 双向转换",
+  "docs.live2d.p1Html": "使用 <code>rigkit.l2d_to_cmo3</code> 和 <code>rigkit.cmo3_to_l2d</code>（也作为独立脚本 <code>l2d_to_cmo3.py</code> 和 <code>cmo3_to_l2d.py</code> 打包在 Agent Testing Kit 中），可在开放的 Layer2D (<code>.l2d</code>) 与可编辑的 Live2D Cubism 4/5 (<code>.cmo3</code>) 工程文件之间自由互转。",
+  "docs.live2d.c1": "将 Layer2D (.l2d) 模型导出为可编辑的 Live2D Cubism (.cmo3) 工程",
+  "docs.live2d.c2": "将 Live2D Cubism (.cmo3) 工程转换回经过校验的 Layer2D (.l2d) 文件",
+  "docs.live2d.p2Html": "<strong>正在使用 AI 代理？</strong> 遵循 <a href=\"for-ai/\"><code>/for-ai</code></a> 和 <code>SKILL.md</code> 的代理会主动询问你需要 Live2D <code>.cmo3</code> 还是 Layer2D <code>.l2d</code>，并且随时可以按你的要求来回转换。"
 }

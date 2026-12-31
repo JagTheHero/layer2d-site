@@ -15,6 +15,7 @@ Never hand a raw first assembly to the user and hope they figure out what's brok
 2. Inspect every generated zoomed close-up (`polish_audit.png`) and WebGL2 contact sheet (`qa_turns_wide.png`, `qa_turns_center.png`, `qa_pitch_grid.png`, `qa_expressions.png`) directly with vision.
 3. Fix every structural seam, apply partial masking on tubular garment/accessory openings, clean face/neck layers, build the 3D side-of-head stack (`face3d.py`), and iterate until `FAIL=0` and `score >= 92` (target `100/100 A+`).
 4. Only *after* your autonomous QA passes, show the user zoomed close-ups (jacket ON, jacket OFF, front face, and 3/4 turns) and **proactively prompt them to inspect specific high-leverage areas** — letting them know you will fix anything they spot (including partial-masking any layer they call out!).
+5. **Always ask the user whether they want a Live2D `.cmo3` or a Layer2D `.l2d`:** Ask verbatim: *"Do you want this as a Live2D .cmo3 file, or do you want it as a .l2d for use in Layer2D? You can convert it back and forth any time if you just ask me"* — both converters (`l2d_to_cmo3.py` and `cmo3_to_l2d.py`) are bundled right in the Agent Testing Kit and the Layer2D repo (see section 12).
 
 ### Recommended Frontier Models & Art Generation
 - **Coding & vision models:** Use ONLY **GPT-6.2 Sol / Astra**, **Claude Opus 5.6 / Fable 5.2**, or **Gemini 4 Neon**. Smaller or older models generally will not cut it for multi-layer spatial rigging and visual QA.
@@ -248,12 +249,44 @@ Before we call it final, please take a quick look at these specific spots — po
 5. Face, eyes & strap drape: Check eye shape, iris proportions/gaze focus, eyelashes, ears, and whether any straps drape over the right part of the shoulders vs neck.
 6. Shoes, accessories & motion: Check open-arch shoes (wall-to-wall sock fill), choker/belt snugness, and body motion while turning.
 
+Do you want this as a Live2D .cmo3 file, or do you want it as a .l2d for use in Layer2D? You can convert it back and forth any time if you just ask me
+
 Tell me any tweaks you want — even tiny ones — and I'll iterate until it's spotless!
 ```
 
 ---
 
-## 12. Mandatory Verification Commands
+## 12. Converting Between Layer2D (`.l2d`) and Live2D Cubism (`.cmo3`)
+
+Layer2D models are not locked into one ecosystem. Both bidirectional converters ship inside the downloadable Agent Testing Kit (`l2d_to_cmo3.py`, `cmo3_to_l2d.py`) and the Layer2D repository (`python3 -m rigkit.l2d_to_cmo3`, `python3 -m rigkit.cmo3_to_l2d`).
+
+**What to ask the user:** When starting a new avatar or presenting a finished rig, always ask:
+
+> *"Do you want this as a Live2D .cmo3 file, or do you want it as a .l2d for use in Layer2D? You can convert it back and forth any time if you just ask me"*
+
+### Export `.l2d` -> Editable Live2D Cubism 4/5 (`.cmo3`)
+```bash
+# Using the Agent Testing Kit (or: python3 -m rigkit.l2d_to_cmo3 ...)
+python3 l2d_to_cmo3.py avatar.l2d avatar.cmo3 --verify-render cmo3_check.png
+```
+- Packs all active textures (plus drawn blink/mouth pieces and 2D-projected accessories) into 4096x4096 RGBA PNG texture atlas pages (`imageFileBuf_0.png`, ...).
+- Generates triangulated ArtMeshes (`CArtMeshSource`) with exact UVs, draw orders, blend modes, and clipping masks (`clipGuidList` / `invertClippingMask`).
+- Builds a clean Cubism Part tree and Deformer hierarchy (`D_Body_Z_Rot`, `D_Body_Breath_Warp`, `D_Head_Z_Rot`, `D_Head_Y_*`, `D_EyeBall_L/R_Warp`) bound to standard parameters (`ParamAngleX/Y/Z`, `ParamEyeL/ROpen`, `ParamEyeBallX/Y`, `ParamMouthOpenY`, `ParamBodyAngleZ`, `ParamBreath`, plus outfit/hair toggles).
+- Always pass `--verify-render cmo3_check.png` and inspect the decoded 4-pose verification sheet directly with vision before handing the `.cmo3` to the user.
+
+### Import Live2D Cubism (`.cmo3`) -> Layer2D (`.l2d`)
+```bash
+# Using the Agent Testing Kit (or: python3 -m rigkit.cmo3_to_l2d ...)
+python3 cmo3_to_l2d.py avatar.cmo3 avatar.l2d --samples 17
+python3 l2d_tools.py validate avatar.l2d
+python3 qa_runner.py avatar.l2d --out qa_out/
+```
+- Decodes the CAFF binary container, `main.xml`, and embedded PNG atlases, then evaluates the full nested Rotation + Warp Deformer graph across `ParamAngleX` into Layer2D yaw samples (`A`, `t`, `11x11` inverse warp grids `D`, opacity, clipping/inverted masks, and `behind` occlusion).
+- Extracts closed-eye blink and open-mouth pieces when bound to `ParamEyeLOpen`, `ParamEyeROpen`, or `ParamMouthOpenY`, and writes a deterministic `SHA256SUMS.json`-verified `.l2d` bundle ready for Layer2D Player, Studio, and `layer2d-player` on npm.
+
+---
+
+## 13. Mandatory Verification Commands
 
 ```bash
 python3 l2d_tools.py validate avatar.l2d
@@ -265,7 +298,7 @@ python3 pop_check.py avatar.l2d --out live.png --live
 
 ---
 
-## 13. Complete Tutorial Video Transcript (9m 48s · Narrated by Nori)
+## 14. Complete Tutorial Video Transcript (9m 48s · Narrated by Nori)
 
 ### Intro (00:00 – 00:47)
 - **[00:00]** Hi everyone! I'm Nori! What if an AI coding agent could design, rig, validate, and ship a whole 2D VTuber avatar — like me! — completely from scratch, with zero proprietary SDKs? Meet Layer2D: an open, MIT-licensed avatar format, browser Studio, and WebGL2 OBS Player built specifically for AI agents!

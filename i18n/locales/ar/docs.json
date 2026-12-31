@@ -146,5 +146,11 @@
   "docs.cli.c2": "طباعة ملخص بيان التعريف",
   "docs.cli.c3": "التحقق من البنية والخامات وخلاصات SHA-256",
   "docs.cli.c4": "فك الضغط بأمان بعد التحقق",
-  "docs.cli.p2Html": "يخرج الأمر <code>validate</code> برمز الحالة 1 عند وجود أي خطأ، لذا يمكن استخدامه كبوابة فحص في CI."
+  "docs.cli.p2Html": "يخرج الأمر <code>validate</code> برمز الحالة 1 عند وجود أي خطأ، لذا يمكن استخدامه كبوابة فحص في CI.",
+  "docs.toc.live2d": "التحويل إلى Live2D (.cmo3)",
+  "docs.live2d.heading": "التحويل بين Layer2D (.l2d) و Live2D Cubism (.cmo3)",
+  "docs.live2d.p1Html": "حوّل النماذج بالاتجاهين بين حزم Layer2D المفتوحة (<code>.l2d</code>) ومشاريع Live2D Cubism 4/5 القابلة للتعديل (<code>.cmo3</code>) باستخدام <code>rigkit.l2d_to_cmo3</code> و<code>rigkit.cmo3_to_l2d</code> (مضمّنة أيضًا كأدوات مستقلة <code>l2d_to_cmo3.py</code> و<code>cmo3_to_l2d.py</code> في Agent Testing Kit).",
+  "docs.live2d.c1": "تصدير نموذج Layer2D (.l2d) إلى مشروع Live2D Cubism (.cmo3) قابل للتعديل",
+  "docs.live2d.c2": "استيراد مشروع Live2D Cubism (.cmo3) وإعادته إلى حزمة Layer2D (.l2d) مُتحقَّق منها",
+  "docs.live2d.p2Html": "<strong>هل تستخدم وكيل ذكاء اصطناعي؟</strong> الوكلاء الذين يتبعون <a href=\"for-ai/\"><code>/for-ai</code></a> و<code>SKILL.md</code> سيسألونك إن كنت تريد ملف Live2D <code>.cmo3</code> أم ملف <code>.l2d</code> لـ Layer2D، ويمكنهم التحويل بينهما في أي وقت تطلبه."
 }

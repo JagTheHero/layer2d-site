@@ -146,5 +146,11 @@
   "docs.cli.c2": "print the manifest summary",
   "docs.cli.c3": "verify structure, textures and SHA-256 digests",
   "docs.cli.c4": "extract safely after validation",
-  "docs.cli.p2Html": "<code>validate</code> exits with status 1 on any error, so it can gate CI."
+  "docs.cli.p2Html": "<code>validate</code> exits with status 1 on any error, so it can gate CI.",
+  "docs.toc.live2d": "Live2D (.cmo3) conversion",
+  "docs.live2d.heading": "Convert between Layer2D (.l2d) and Live2D Cubism (.cmo3)",
+  "docs.live2d.p1Html": "Convert avatars back and forth between open Layer2D (<code>.l2d</code>) bundles and editable Live2D Cubism 4/5 (<code>.cmo3</code>) project files using <code>rigkit.l2d_to_cmo3</code> and <code>rigkit.cmo3_to_l2d</code> (also bundled standalone as <code>l2d_to_cmo3.py</code> and <code>cmo3_to_l2d.py</code> in the Agent Testing Kit).",
+  "docs.live2d.c1": "Export a Layer2D (.l2d) avatar to an editable Live2D Cubism (.cmo3) project",
+  "docs.live2d.c2": "Import a Live2D Cubism (.cmo3) project back into a validated Layer2D (.l2d) bundle",
+  "docs.live2d.p2Html": "<strong>Using an AI agent?</strong> Agents following <a href=\"for-ai/\"><code>/for-ai</code></a> and <code>SKILL.md</code> will ask whether you want a Live2D <code>.cmo3</code> file or a Layer2D <code>.l2d</code> file, and can convert your model back and forth any time you ask."
 }

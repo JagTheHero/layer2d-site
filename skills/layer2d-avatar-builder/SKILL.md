@@ -33,7 +33,22 @@ python3 l2d_tools.py validate starter.l2d
 
 # 3. Run offline headless WebGL2 visual & runtime QA (turns, center-turn, pitch, expressions, OBS alpha)
 python3 qa_runner.py starter.l2d --out qa_out/
+
+# 4. Convert back and forth between Layer2D (.l2d) and Live2D Cubism 4/5 (.cmo3)
+python3 l2d_to_cmo3.py starter.l2d starter.cmo3 --verify-render cmo3_check.png
+python3 cmo3_to_l2d.py starter.cmo3 starter_roundtrip.l2d
+python3 l2d_tools.py validate starter_roundtrip.l2d
 ```
+
+### Converting Between Layer2D (`.l2d`) and Live2D Cubism (`.cmo3`)
+
+Always ask the user which deliverable format they want (at project start or when presenting a finished avatar) using this exact question:
+
+> *"Do you want this as a Live2D .cmo3 file, or do you want it as a .l2d for use in Layer2D? You can convert it back and forth any time if you just ask me"*
+
+Both bidirectional converters are bundled in the Agent Testing Kit (`l2d_to_cmo3.py`, `cmo3_to_l2d.py`) and in the Layer2D repository (`python3 -m rigkit.l2d_to_cmo3`, `python3 -m rigkit.cmo3_to_l2d`):
+- **`.l2d` -> `.cmo3` (`l2d_to_cmo3.py`):** Packs textures into 4096x4096 PNG atlases, generates triangulated ArtMeshes with clipping masks, builds Cubism Parts and Warp/Rotation Deformers, and binds standard parameters (`ParamAngleX/Y/Z`, `ParamEyeL/ROpen`, `ParamEyeBallX/Y`, `ParamMouthOpenY`, `ParamBodyAngleZ`, `ParamBreath`, plus outfit/hair toggles). Pass `--verify-render check.png` and inspect the 4-pose sheet directly with vision before handing over a `.cmo3`.
+- **`.cmo3` -> `.l2d` (`cmo3_to_l2d.py`):** Decodes CAFF + `main.xml` + PNG atlases, evaluates the full deformer graph across `ParamAngleX` into Layer2D yaw samples (`A`, `t`, `11x11` warp grids `D`, opacity, clipping/inverted masks, `behind` occlusion), extracts blink and mouth pieces, and writes a SHA-256-verified `.l2d` archive. Run `l2d_tools.py validate` and `qa_runner.py` afterward.
 
 Browser tools & AI playbook (100% client-side, zero upload):
 - **AI Agent Playbook & Full Tutorial Transcript:** `https://layer2d.com/for-ai` (raw Markdown: `https://layer2d.com/for-ai/guide.md`)
@@ -191,6 +206,7 @@ Do 95%+ of the rigging, seam cleanup, partial masking, `face3d.py` 3D turns, `po
 - **Parts that need partial masking** (socks, sleeve cuffs, collars, chokers, straps, wristbands, belts, shoe openings — explicitly reassure the user: *"Point out any layer that looks like a flat sticker over skin and needs partial masking, and I will split and mask it for you!"*)
 - **3/4 head turns, chin & neck** (sleek convex jaw with no chin dent, zero neck fold on `B01`, lush side hair)
 - **Eyes, irises, lashes, ears & strap drape** (iris proportions/gaze focus, straps on inner shoulders vs choker)
+- **Output format choice:** Ask the user verbatim: *"Do you want this as a Live2D .cmo3 file, or do you want it as a .l2d for use in Layer2D? You can convert it back and forth any time if you just ask me"* — and run `l2d_to_cmo3.py` (with `--verify-render`) or `cmo3_to_l2d.py` whenever they request either format.
 
 When reviewing an AI-built `.l2d` avatar in Layer2D Studio or Player, check these **11 common failure modes** — and paste the exact prompt below straight back to your AI agent (or simply run `python3 polish_audit.py avatar.l2d --out polish_out --prompt` and paste `polish_fix_prompt.txt`!):
 

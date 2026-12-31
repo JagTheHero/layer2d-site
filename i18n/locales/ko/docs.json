@@ -146,5 +146,11 @@
   "docs.cli.c2": "매니페스트 요약 출력",
   "docs.cli.c3": "구조, 텍스처 및 SHA-256 다이제스트 검증",
   "docs.cli.c4": "검증 후 안전하게 압축 해제",
-  "docs.cli.p2Html": "<code>validate</code>는 오류가 하나라도 있으면 상태 코드 1로 종료하므로 CI 게이트로 활용할 수 있습니다."
+  "docs.cli.p2Html": "<code>validate</code>는 오류가 하나라도 있으면 상태 코드 1로 종료하므로 CI 게이트로 활용할 수 있습니다.",
+  "docs.toc.live2d": "Live2D (.cmo3) 변환",
+  "docs.live2d.heading": "Layer2D (.l2d) ↔ Live2D Cubism (.cmo3) 양방향 변환",
+  "docs.live2d.p1Html": "<code>rigkit.l2d_to_cmo3</code>와 <code>rigkit.cmo3_to_l2d</code>(Agent Testing Kit에도 독립 스크립트 <code>l2d_to_cmo3.py</code>, <code>cmo3_to_l2d.py</code>로 포함)를 사용해 오픈 Layer2D(<code>.l2d</code>) 번들과 편집 가능한 Live2D Cubism 4/5(<code>.cmo3</code>) 프로젝트 파일을 자유롭게 상호 변환할 수 있습니다.",
+  "docs.live2d.c1": "Layer2D (.l2d) 아바타를 편집 가능한 Live2D Cubism (.cmo3) 프로젝트로 내보내기",
+  "docs.live2d.c2": "Live2D Cubism (.cmo3) 프로젝트를 검증된 Layer2D (.l2d) 번들로 변환하기",
+  "docs.live2d.p2Html": "<strong>AI 에이전트를 사용 중인가요?</strong> <a href=\"for-ai/\"><code>/for-ai</code></a>와 <code>SKILL.md</code>를 따르는 에이전트는 Live2D <code>.cmo3</code>와 Layer2D <code>.l2d</code> 중 어떤 형식을 원하는지 물어보고, 요청할 때마다 언제든 양방향 변환해 줍니다."
 }

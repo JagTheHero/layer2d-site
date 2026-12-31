@@ -2,7 +2,7 @@
   "meta.title": "Layer2D — The open 2D avatar engine",
   "meta.description": "Free .l2d specification and WebGL2 OBS player. Build, rig, and stream with zero licensing fees.",
   "hero.titleHtml": "The open 2D<br>avatar engine.",
-  "hero.subtitle": "Free .l2d specification, browser studio, and WebGL2 OBS player. Build, rig, and stream with zero licensing fees.",
+  "hero.subtitle": "Free .l2d specification, browser studio, WebGL2 OBS player, and Live2D .cmo3 conversion. Build, rig, and stream with zero licensing fees.",
   "hero.openStudio": "Open Studio",
   "avatars.heading": "Avatars",
   "avatars.liveBadge": "Live WebGL2",

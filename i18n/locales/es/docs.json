@@ -146,5 +146,11 @@
   "docs.cli.c2": "imprimir el resumen del manifiesto",
   "docs.cli.c3": "verificar estructura, texturas y resúmenes SHA-256",
   "docs.cli.c4": "extraer de forma segura tras la validación",
-  "docs.cli.p2Html": "<code>validate</code> termina con código de estado 1 ante cualquier error, por lo que puede actuar como puerta en CI."
+  "docs.cli.p2Html": "<code>validate</code> termina con código de estado 1 ante cualquier error, por lo que puede actuar como puerta en CI.",
+  "docs.toc.live2d": "Conversión a Live2D (.cmo3)",
+  "docs.live2d.heading": "Convertir entre Layer2D (.l2d) y Live2D Cubism (.cmo3)",
+  "docs.live2d.p1Html": "Convierte avatares en ambos sentidos entre paquetes abiertos Layer2D (<code>.l2d</code>) y proyectos editables de Live2D Cubism 4/5 (<code>.cmo3</code>) con <code>rigkit.l2d_to_cmo3</code> y <code>rigkit.cmo3_to_l2d</code> (también incluidos como scripts independientes <code>l2d_to_cmo3.py</code> y <code>cmo3_to_l2d.py</code> en el Agent Testing Kit).",
+  "docs.live2d.c1": "Exportar un avatar Layer2D (.l2d) a un proyecto editable Live2D Cubism (.cmo3)",
+  "docs.live2d.c2": "Importar un proyecto Live2D Cubism (.cmo3) de vuelta a un paquete Layer2D (.l2d) validado",
+  "docs.live2d.p2Html": "<strong>¿Usas un agente de IA?</strong> Los agentes que siguen <a href=\"for-ai/\"><code>/for-ai</code></a> y <code>SKILL.md</code> te preguntarán si quieres un archivo Live2D <code>.cmo3</code> o un <code>.l2d</code> para Layer2D, y pueden convertirlo de un formato a otro cuando se lo pidas."
 }

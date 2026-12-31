@@ -146,5 +146,11 @@
   "docs.cli.c2": "マニフェストの概要を表示",
   "docs.cli.c3": "構造、テクスチャ、SHA-256 ダイジェストを検証",
   "docs.cli.c4": "検証後に安全に展開",
-  "docs.cli.p2Html": "<code>validate</code> はエラー時に終了ステータス 1 で終了するため、CI ゲートとしてそのまま組み込めます。"
+  "docs.cli.p2Html": "<code>validate</code> はエラー時に終了ステータス 1 で終了するため、CI ゲートとしてそのまま組み込めます。",
+  "docs.toc.live2d": "Live2D (.cmo3) 相互変換",
+  "docs.live2d.heading": "Layer2D (.l2d) と Live2D Cubism (.cmo3) の相互変換",
+  "docs.live2d.p1Html": "<code>rigkit.l2d_to_cmo3</code> と <code>rigkit.cmo3_to_l2d</code>（Agent Testing Kit にも単体スクリプト <code>l2d_to_cmo3.py</code>・<code>cmo3_to_l2d.py</code> として同梱）を使い、オープンな Layer2D (<code>.l2d</code>) と編集可能な Live2D Cubism 4/5 (<code>.cmo3</code>) プロジェクトを相互変換できます。",
+  "docs.live2d.c1": "Layer2D (.l2d) アバターを編集可能な Live2D Cubism (.cmo3) プロジェクトへ変換",
+  "docs.live2d.c2": "Live2D Cubism (.cmo3) プロジェクトを検証済みの Layer2D (.l2d) バンドルへ変換",
+  "docs.live2d.p2Html": "<strong>AI エージェントをお使いですか？</strong> <a href=\"for-ai/\"><code>/for-ai</code></a> と <code>SKILL.md</code> に従うエージェントは、Live2D <code>.cmo3</code> と Layer2D <code>.l2d</code> のどちらを希望するか確認し、いつでも相互変換してくれます。"
 }

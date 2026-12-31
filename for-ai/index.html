@@ -124,6 +124,7 @@
           <a href="#seams-joints" data-i18n="forAi.toc.seamsJoints">Shoulders, elbows &amp; wrists</a>
           <a href="#face-3d-neck" data-i18n="forAi.toc.face3dNeck">Eyes, 3D head &amp; neck</a>
           <a href="#prompt-human" data-i18n="forAi.toc.promptHuman">Prompting the human</a>
+          <a href="#live2d-convert" data-i18n="forAi.toc.live2d">Convert to Live2D (.cmo3)</a>
           <a href="#qa-gates" data-i18n="forAi.toc.qaGates">Mandatory QA gates</a>
           <a href="#transcript" data-i18n="forAi.toc.transcript">Full video transcript</a>
         </nav>
@@ -361,18 +362,33 @@ Before we call it final, please take a quick look at these specific spots — po
 5. **Face, eyes &amp; strap drape:** Check eye shape, iris proportions/gaze focus, eyelashes, ears, and whether any straps drape over the right part of the shoulders vs neck.
 6. **Shoes, accessories &amp; motion:** Check open-arch shoes (wall-to-wall sock fill), choker/belt snugness, and body motion while turning.
 
+Do you want this as a Live2D .cmo3 file, or do you want it as a .l2d for use in Layer2D? You can convert it back and forth any time if you just ask me
+
 Tell me any tweaks you want — even tiny ones — and I'll iterate until it's spotless!</pre>
             </div>
           </section>
 
+          <section id="live2d-convert">
+            <h2 data-i18n="forAi.live2d.heading">12. Converting Between Layer2D (.l2d) and Live2D Cubism (.cmo3)</h2>
+            <div class="ai-callout cyan">
+              <p data-i18n-html="forAi.live2d.calloutHtml"><strong>Always ask the user which format they want:</strong> When starting an avatar or presenting a finished build, ask verbatim: <em>"Do you want this as a Live2D .cmo3 file, or do you want it as a .l2d for use in Layer2D? You can convert it back and forth any time if you just ask me"</em></p>
+            </div>
+            <p data-i18n-html="forAi.live2d.introHtml">Both bidirectional converters are bundled inside the Agent Testing Kit (<code>l2d_to_cmo3.py</code>, <code>cmo3_to_l2d.py</code>) and in the Layer2D repository (<code>rigkit.l2d_to_cmo3</code>, <code>rigkit.cmo3_to_l2d</code>). Neither requires Live2D Cubism installed to convert.</p>
+            <pre class="code"><code><span class="ln"><span class="tok-p">#</span> <span data-i18n="forAi.live2d.c1">Convert .l2d -&gt; editable Live2D Cubism 4/5 (.cmo3) and render a 4-pose verification sheet</span></span><span class="ln">python3 l2d_to_cmo3.py avatar.l2d avatar.cmo3 --verify-render cmo3_check.png</span><span class="ln"></span><span class="ln"><span class="tok-p">#</span> <span data-i18n="forAi.live2d.c2">Convert Live2D Cubism (.cmo3) -&gt; SHA-256-verified Layer2D (.l2d) and validate</span></span><span class="ln">python3 cmo3_to_l2d.py avatar.cmo3 avatar.l2d --samples 17</span><span class="ln">python3 l2d_tools.py validate avatar.l2d</span></code></pre>
+            <ul>
+              <li data-i18n-html="forAi.live2d.li1Html"><strong><code>.l2d</code> → <code>.cmo3</code>:</strong> Packs 4096×4096 RGBA PNG atlases, generates triangulated ArtMeshes with clipping masks, Parts, and Warp/Rotation Deformers, and binds <code>ParamAngleX/Y/Z</code>, <code>ParamEyeL/ROpen</code>, <code>ParamEyeBallX/Y</code>, <code>ParamMouthOpenY</code>, <code>ParamBodyAngleZ</code>, <code>ParamBreath</code>, and outfit/hair toggles. Always inspect <code>--verify-render</code> with vision.</li>
+              <li data-i18n-html="forAi.live2d.li2Html"><strong><code>.cmo3</code> → <code>.l2d</code>:</strong> Decodes the CAFF archive, evaluates the nested Rotation + Warp Deformer graph across <code>ParamAngleX</code> into yaw samples with <code>11×11</code> warp grids (<code>D</code>), extracts blink/mouth pieces, and writes a verified <code>.l2d</code> ready for Layer2D Player, Studio, and <code>layer2d-player</code> on npm.</li>
+            </ul>
+          </section>
+
           <section id="qa-gates">
-            <h2 data-i18n="forAi.qaGates.heading">12. Mandatory Verification Commands (Gate Every Iteration)</h2>
+            <h2 data-i18n="forAi.qaGates.heading">13. Mandatory Verification Commands (Gate Every Iteration)</h2>
             <pre class="code"><code><span class="ln"><span class="tok-p">#</span> <span data-i18n="forAi.qaGates.c1">1. Cryptographic &amp; structural contract gate (must exit 0, "ok": true)</span></span><span class="ln">python3 l2d_tools.py validate avatar.l2d</span><span class="ln"></span><span class="ln"><span class="tok-p">#</span> <span data-i18n="forAi.qaGates.c2">2. Automated attachment, partial-masking, shoulder, neck, face &amp; shoe audit + fix prompt</span></span><span class="ln">python3 polish_audit.py avatar.l2d --out polish_out/ --prompt</span><span class="ln"><span class="tok-p">#</span> <span data-i18n="forAi.qaGates.c3">   -&gt; inspect polish_out/polish_audit.png &amp; fix every item in polish_out/polish_fix_prompt.txt until FAIL=0</span></span><span class="ln"></span><span class="ln"><span class="tok-p">#</span> <span data-i18n="forAi.qaGates.c4">3. Headless WebGL2 Playwright visual &amp; OBS alpha QA (4 contact sheets + qa_report.json)</span></span><span class="ln">python3 qa_runner.py avatar.l2d --out qa_out/</span><span class="ln"><span class="tok-p">#</span> <span data-i18n="forAi.qaGates.c5">   -&gt; visually inspect qa_turns_wide.png, qa_turns_center.png, qa_pitch_grid.png &amp; qa_expressions.png</span></span></code></pre>
             <p data-i18n-html="forAi.qaGates.footerHtml">See <a href="../docs.html"><code>layer2d.com/docs.html</code></a> for full schema tables, Studio/Player keyboard shortcuts, and OBS Link setup, and <a href="../format.html"><code>layer2d.com/format.html</code></a> for the container specification.</p>
           </section>
 
           <section id="transcript">
-            <h2 data-i18n="forAi.transcript.heading">13. Complete Tutorial Video Transcript (9m 48s · Narrated by Nori)</h2>
+            <h2 data-i18n="forAi.transcript.heading">14. Complete Tutorial Video Transcript (9m 48s · Narrated by Nori)</h2>
             <p data-i18n-html="forAi.transcript.introHtml">Full timestamped transcript of <em>Build a 2D VTuber Avatar with an AI Agent — Layer2D (.l2d) Complete Tutorial</em>, narrated by Nori herself (every chapter, including all four real-world polishing iterations from <code>0/100 F</code> to <code>100/100 A+</code> across 54 checks):</p>
 
             <div class="transcript-chapter">

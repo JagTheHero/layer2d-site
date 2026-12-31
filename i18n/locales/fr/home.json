@@ -2,7 +2,7 @@
   "meta.title": "Layer2D — Le moteur d'avatars 2D ouvert",
   "meta.description": "Spécification .l2d libre et lecteur OBS WebGL2. Créez, riggez et streamez sans aucuns frais de licence.",
   "hero.titleHtml": "Le moteur d'avatars<br>2D ouvert.",
-  "hero.subtitle": "Spécification .l2d libre, studio navigateur et lecteur OBS WebGL2. Créez, riggez et streamez sans aucuns frais de licence.",
+  "hero.subtitle": "Spécification .l2d gratuite, studio navigateur, lecteur WebGL2 OBS et conversion Live2D .cmo3. Créez, riggez et streamez sans frais de licence.",
   "hero.openStudio": "Ouvrir Studio",
   "avatars.heading": "Avatars",
   "avatars.liveBadge": "WebGL2 en direct",

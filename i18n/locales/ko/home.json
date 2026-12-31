@@ -2,7 +2,7 @@
   "meta.title": "Layer2D — 오픈 2D 아바타 엔진",
   "meta.description": "무료 .l2d 명세와 WebGL2 OBS 플레이어. 라이선스 비용 없이 직접 제작하고 리깅하고 방송하세요.",
   "hero.titleHtml": "오픈 2D<br>아바타 엔진.",
-  "hero.subtitle": "무료 .l2d 명세, 브라우저 스튜디오, WebGL2 OBS 플레이어. 라이선스 비용 없이 제작하고 리깅하고 방송하세요.",
+  "hero.subtitle": "무료 .l2d 규격, 브라우저 Studio, WebGL2 OBS 플레이어, 그리고 Live2D .cmo3 양방향 변환. 라이선스 비용 없이 제작, 리깅, 방송하세요.",
   "hero.openStudio": "Studio 열기",
   "avatars.heading": "아바타",
   "avatars.liveBadge": "실시간 WebGL2",

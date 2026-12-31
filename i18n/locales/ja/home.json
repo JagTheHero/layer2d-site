@@ -2,7 +2,7 @@
   "meta.title": "Layer2D — オープンな2Dアバターエンジン",
   "meta.description": "無料の .l2d 仕様と WebGL2 OBS プレイヤー。ライセンス料ゼロで構築・リギング・配信できます。",
   "hero.titleHtml": "オープンな2D<br>アバターエンジン。",
-  "hero.subtitle": "無料の .l2d 仕様、ブラウザ版 Studio、WebGL2 OBS プレイヤー。ライセンス料ゼロで構築・リギング・配信。",
+  "hero.subtitle": "無料の .l2d 仕様、ブラウザ Studio、WebGL2 OBS プレイヤー、そして Live2D .cmo3 相互変換。ライセンス料ゼロで制作・リギング・配信。",
   "hero.openStudio": "Studio を開く",
   "avatars.heading": "アバター",
   "avatars.liveBadge": "Live WebGL2",

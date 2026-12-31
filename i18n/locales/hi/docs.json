@@ -146,5 +146,11 @@
   "docs.cli.c2": "मैनिफ़ेस्ट सारांश प्रिंट करें",
   "docs.cli.c3": "संरचना, टेक्सचर और SHA-256 डाइजेस्ट सत्यापित करें",
   "docs.cli.c4": "सत्यापन के बाद सुरक्षित रूप से एक्सट्रैक्ट करें",
-  "docs.cli.p2Html": "किसी भी त्रुटि पर <code>validate</code> स्टेटस 1 के साथ बाहर निकलता है, इसलिए यह CI को गेट कर सकता है।"
+  "docs.cli.p2Html": "किसी भी त्रुटि पर <code>validate</code> स्टेटस 1 के साथ बाहर निकलता है, इसलिए यह CI को गेट कर सकता है।",
+  "docs.toc.live2d": "Live2D (.cmo3) रूपांतरण",
+  "docs.live2d.heading": "Layer2D (.l2d) और Live2D Cubism (.cmo3) के बीच रूपांतरण",
+  "docs.live2d.p1Html": "<code>rigkit.l2d_to_cmo3</code> और <code>rigkit.cmo3_to_l2d</code> (Agent Testing Kit में स्टैंडअलोन <code>l2d_to_cmo3.py</code> और <code>cmo3_to_l2d.py</code> के रूप में भी शामिल) से ओपन Layer2D (<code>.l2d</code>) और एडिटेबल Live2D Cubism 4/5 (<code>.cmo3</code>) प्रोजेक्ट फ़ाइलों के बीच दोनों दिशाओं में कन्वर्ट करें।",
+  "docs.live2d.c1": "Layer2D (.l2d) अवतार को एडिटेबल Live2D Cubism (.cmo3) प्रोजेक्ट में एक्सपोर्ट करें",
+  "docs.live2d.c2": "Live2D Cubism (.cmo3) प्रोजेक्ट को वापस सत्यापित Layer2D (.l2d) बंडल में कन्वर्ट करें",
+  "docs.live2d.p2Html": "<strong>AI एजेंट का उपयोग कर रहे हैं?</strong> <a href=\"for-ai/\"><code>/for-ai</code></a> और <code>SKILL.md</code> का पालन करने वाले एजेंट आपसे पूछेंगे कि आपको Live2D <code>.cmo3</code> फ़ाइल चाहिए या Layer2D के लिए <code>.l2d</code>, और आपके कहने पर कभी भी दोनों के बीच कन्वर्ट कर सकते हैं।"
 }
